@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ARC COST</title>
+  <style>
+    body { font-family: Tahoma, Arial, sans-serif; background: #111; color: #fff; padding: 40px; }
+    .box { max-width: 380px; margin: auto; background: #1d1d1d; padding: 24px; border-radius: 10px; }
+    input, button { width: 100%; padding: 10px; margin: 8px 0; border-radius: 6px; border: 1px solid #444; box-sizing: border-box; }
+    button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: bold; }
+    #status { color: #f87171; font-size: 14px; min-height: 20px; }
+  </style>
+</head>
+<body>
+  <div id="login-box" class="box">
+    <h3>تسجيل الدخول - ARC COST</h3>
+    <input id="email" type="email" placeholder="البريد الإلكتروني" />
+    <input id="password" type="password" placeholder="كلمة المرور" />
+    <button id="login-btn" type="button">دخول</button>
+    <p id="status"></p>
+  </div>
+
+  <div id="app-content" style="display:none;">
+    <button id="logout-btn" type="button" style="max-width:160px;">تسجيل الخروج</button>
+    <h2>مرحبًا بك في ARC COST</h2>
+    <!-- حط كود أو محتوى ملف الـ HTML الأساسي بتاعك هنا -->
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAQyDB2ExKWS-6tar85IJUviJ2xvdGHaa8",
+      authDomain: "arc-cost.firebaseapp.com",
+      projectId: "arc-cost",
+      storageBucket: "arc-cost.firebasestorage.app",
+      messagingSenderId: "221714845809",
+      appId: "1:221714845809:web:541b9c3be8a7672c4ecbd0"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+
+    const loginBox = document.getElementById("login-box");
+    const appContent = document.getElementById("app-content");
+    const statusEl = document.getElementById("status");
+
+    document.getElementById("login-btn").addEventListener("click", async () => {
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      statusEl.textContent = "جاري التحقق...";
+      try {
+        await signInWithEmailAndPassword(auth, email, password);
+        statusEl.textContent = "";
+      } catch (err) {
+        statusEl.textContent = "خطأ في الدخول: " + err.message;
+      }
+    });
+
+    document.getElementById("logout-btn").addEventListener("click", () => signOut(auth));
+
+    onAuthStateChanged(auth, (user) => {
+      loginBox.style.display = user ? "none" : "block";
+      appContent.style.display = user ? "block" : "none";
+    });
+  </script>
+</body>
+</html>
