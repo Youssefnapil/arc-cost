@@ -1875,7 +1875,7 @@
       const acc = document.createElement('div'); acc.className = 'aov'; acc.style.display = 'none'; acc.style.background = 'rgba(0,0,0,.45)';
       acc.innerHTML = '<div class="acard"><h2 style="font-weight:800;font-size:1.1rem;margin:0 0 4px">🔐 بيانات الدخول</h2><p id="cMsg" style="font-size:.8rem;opacity:.8;margin:0 0 10px">غيّر اسم المستخدم أو كلمة المرور. اترك كلمة المرور الجديدة فاضية لو مش عايز تغيّرها.</p><input class="ax" id="cCur" type="password" placeholder="كلمة المرور الحالية"><input class="ax" id="cUser" placeholder="اسم المستخدم"><input class="ax" id="cNew" type="password" placeholder="كلمة مرور جديدة (اختياري)"><input class="ax" id="cNew2" type="password" placeholder="أعد كتابة كلمة المرور الجديدة"><button class="ab" id="cSave">حفظ</button><button class="ab g" id="cOut">تسجيل خروج</button><button class="ab g" id="cAll">⛔ خروج من كل الأجهزة (بكلمة سر)</button><button class="ab g" id="cClose">إغلاق</button></div>';
       document.body.append(ov, acc);
-      $('aUser').placeholder = 'البريد الإلكتروني'; $('aUser').type = 'email'; $('aUser').autocomplete = 'username';
+      $('aUser').placeholder = 'اسم المستخدم أو البريد الإلكتروني'; $('aUser').type = 'text'; $('aUser').autocomplete = 'username'; $('aUser').autocapitalize = 'off';
       $('aPass2').style.display = 'none'; $('aRemL').style.display = 'none'; $('aGo').textContent = 'دخول'; $('aTitle').textContent = '🔐 تسجيل الدخول';
       $('cUser').style.display = 'none'; $('cNew').placeholder = 'كلمة المرور الجديدة'; $('cNew2').placeholder = 'أعد كتابة كلمة المرور الجديدة';
       $('cMsg').textContent = 'تغيير كلمة المرور. البريد الإلكتروني هو اسم الدخول ولا يتغير من هنا.';
@@ -1887,13 +1887,14 @@
       if (typeof firebase === 'undefined') { msg('تعذر تحميل Firebase. تأكد من الاتصال بالإنترنت ثم أعد تحميل الصفحة.', 1); $('aGo').disabled = true; return; }
       firebase.initializeApp(FIREBASE_CONFIG);
       auth = firebase.auth(); fs = firebase.firestore();
+      window.__fb = { auth, fs, cfg: FIREBASE_CONFIG };
       fs.enablePersistence({ synchronizeTabs: true }).catch(() => {});
 
       $('aForm').onsubmit = async e => {
         e.preventDefault(); const u = $('aUser').value.trim(), p = $('aPass').value;
         if (!u || !p) return msg('اكتب البريد وكلمة المرور.', 1);
         $('aGo').disabled = true; msg('جاري الدخول...');
-        try { await auth.signInWithEmailAndPassword(u, p); }
+        try { await auth.signInWithEmailAndPassword(u.includes('@') ? u.toLowerCase() : u.toLowerCase() + '@arc.local', p); }
         catch (err) { msg(em(err && err.code), 1); }
         $('aGo').disabled = false;
       };
@@ -1951,28 +1952,39 @@
         }
         if (n) badge();
       }
-      async function startCloud() {
+      async function startCloud(canWrite) {
         try {
           const col = fs.collection('arc'), snap = await col.get();
-          if (snap.empty) { if (!snap.metadata.fromCache && localStorage.getItem(STORAGE_KEY)) await push(); }
+          if (snap.empty) { if (canWrite && !snap.metadata.fromCache && localStorage.getItem(STORAGE_KEY)) await push(); }
           else applyDocs(snap.docs, false);
           unsub.push(col.onSnapshot(s => { if (!s.metadata.hasPendingWrites) applyDocs(s.docs, true); }, () => badge('انقطعت المزامنة')));
-          unsub.push(fs.doc('meta/session').onSnapshot(s => {
-            const e = s.exists ? Number(s.data().epoch) || 0 : 0, cur = localStorage.getItem(SE);
-            if (cur === null) { localStorage.setItem(SE, String(e)); return; }
-            if (e > Number(cur)) auth.signOut();
-          }));
-          window.__cloudPush = () => { clearTimeout(pushT); pushT = setTimeout(push, 700); };
+          if (canWrite) window.__cloudPush = () => { clearTimeout(pushT); pushT = setTimeout(push, 700); };
           badge();
         } catch (e) { badge('تعذر الاتصال بالسحابة (تحقق من صلاحيات الحساب)'); }
       }
+      function watchSession() {
+        unsub.push(fs.doc('meta/session').onSnapshot(s => {
+          const e = s.exists ? Number(s.data().epoch) || 0 : 0, cur = localStorage.getItem(SE);
+          if (cur === null) { localStorage.setItem(SE, String(e)); return; }
+          if (e > Number(cur)) auth.signOut();
+        }, () => {}));
+      }
       function stopCloud() { unsub.forEach(f => { try { f(); } catch {} }); unsub = []; window.__cloudPush = null; }
       auth.onAuthStateChanged(u => {
-        if (u) { user = u; ov.style.display = 'none'; addUI(); startCloud(); }
-        else {
-          stopCloud(); localStorage.removeItem(SE);
+        if (u) {
+          (async () => {
+            const a = window.__whStart ? await window.__whStart(u) : { ok: true, admin: true, costRead: true, costWrite: true };
+            if (!a.ok) { sessionStorage.setItem('arc_note', a.msg || 'الحساب غير مفعّل.'); auth.signOut(); return; }
+            user = u; ov.style.display = 'none'; addUI(); watchSession();
+            if (a.costRead) startCloud(a.costWrite); else badge();
+            if (window.__whApply) window.__whApply(a);
+          })();
+        } else {
+          stopCloud(); if (window.__whStop) window.__whStop(); localStorage.removeItem(SE);
           if (user) { user = null; try { localStorage.removeItem(STORAGE_KEY); } catch {} location.reload(); return; }
-          user = null; ov.style.display = 'flex'; msg('سجّل الدخول للمتابعة.');
+          user = null; ov.style.display = 'flex';
+          const note = sessionStorage.getItem('arc_note'); sessionStorage.removeItem('arc_note');
+          msg(note || 'سجّل الدخول للمتابعة.', !!note);
         }
       });
     })();
@@ -1980,5 +1992,367 @@
     renderAll();
     if (navigator.serviceWorker) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   </script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const COST_PAGES = [['catalog', '1. كتالوج المنتجات'], ['bom', '2. سجل الخامات'], ['matcatalog', '3. دليل الأصناف والخامات'], ['materials', '4. الخامات وحركة المخزن'], ['laborlogs', '5. تسجيل ساعات المشاريع'], ['overhead', '6. الأوفرهيد الشهري'], ['install', '7. التركيب والنقل'], ['projects', '8. المشاريع والتكلفة النهائية'], ['workers', '9. الأجور المباشرة والعمال'], ['dashboard', '10. الداشبورد'], ['review', '11. المراجعة والإعدادات']];
+  const WH_PAGES = [['whDash', 'لوحة المخازن'], ['whStock', 'المخازن والأرصدة'], ['whPurch', 'الإضافات / المشتريات'], ['whIssues', 'المسحوبات'], ['whProj', 'مشاريع المخازن']];
+  const FIXED = {
+    whStock: { coll: 'wh_items', cols: [['warehouse', 'المخزن', 'wh'], ['code', 'كود الصنف', 'text'], ['name', 'اسم الصنف', 'text'], ['size', 'المقاس', 'text'], ['color', 'اللون', 'text'], ['date', 'التاريخ', 'date'], ['unit', 'الوحدة', 'text'], ['minQty', 'حد الطلب', 'num']] },
+    whPurch: { coll: 'wh_purchases', cols: [['date', 'التاريخ', 'date'], ['itemCode', 'كود الصنف', 'item'], ['qty', 'الكمية', 'num'], ['target', 'الوجهة', 'target'], ['projectCode', 'المشروع', 'proj']] },
+    whIssues: { coll: 'wh_issues', cols: [['date', 'التاريخ', 'date'], ['itemCode', 'كود الصنف', 'item'], ['qty', 'الكمية', 'num'], ['projectCode', 'صادر للمشروع', 'proj']] },
+    whProj: { coll: 'wh_projects', cols: [['code', 'كود المشروع', 'text'], ['name', 'اسم المشروع', 'text'], ['client', 'العميل', 'text'], ['status', 'الحالة', 'status'], ['date', 'التاريخ', 'date']] },
+    whWh: { coll: 'wh_warehouses', cols: [['code', 'كود المخزن', 'text'], ['name', 'اسم المخزن', 'text']] }
+  };
+  const SUGG = {
+    whStock: ['الموقع بالرف', 'المورد الرئيسي', 'الباركود', 'حالة الصنف', 'ملاحظات'],
+    whPurch: ['المورد', 'رقم الفاتورة', 'طريقة الدفع', 'المستلم', 'ملاحظات'],
+    whIssues: ['المستلم', 'الورشة', 'سبب الصرف', 'رقم الإذن', 'ملاحظات'],
+    whProj: ['المسؤول', 'تاريخ التسليم', 'الميزانية', 'ملاحظات']
+  };
+  const NAVSVG = {
+    whDash: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', whStock: '<path d="M3 9l9-6 9 6v11H3zM9 20v-7h6v7"/>',
+    whPurch: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>', whIssues: '<path d="M12 21V9M7 14l5-5 5 5M4 3h16"/>',
+    whProj: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    whUsers: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 3-6 6.5-6s6.5 2.4 6.5 6M17 11l2 2 3-3"/>'
+  };
+  const TODAY = () => new Date().toISOString().slice(0, 10);
+  const ACC = { ok: false, admin: false, acl: {}, cols: {}, name: '' };
+  const D = { warehouses: [], items: [], purchases: [], issues: [], projects: [], prices: {}, cols: {}, users: [] };
+  const F = { q: {}, wh: '' };
+  const CH = {};
+  let fb = null, unsubs = [], dirty = false, rt = 0, gateUntil = 0, built = false;
+
+  const pageLvl = p => ACC.admin ? 'edit' : (ACC.acl[p] || 'none');
+  const canView = p => pageLvl(p) !== 'none';
+  const canEdit = p => pageLvl(p) === 'edit';
+  const permPage = p => p === 'whWh' ? 'whStock' : p;
+  const colLvl = (p, k) => {
+    if (ACC.admin) return 'edit'; const pp = permPage(p), pl = pageLvl(pp); if (pl === 'none') return 'hide';
+    const c = (ACC.cols[pp] || {})[k]; if (c) return (pl === 'view' && c === 'edit') ? 'view' : c;
+    return pl === 'edit' ? 'edit' : 'view';
+  };
+  const dynCols = p => D.cols[p] || [];
+  const toEmail = u => { u = String(u || '').trim().toLowerCase(); return u.includes('@') ? u : u + '@arc.local'; };
+  const uname = e => String(e || '').replace(/@arc\.local$/, '');
+
+  // ---------- الصلاحيات والبيانات ----------
+  window.__whStart = async u => {
+    fb = window.__fb; const email = String(u.email || '').toLowerCase();
+    Object.assign(ACC, { ok: false, admin: false, acl: {}, cols: {}, name: uname(email) });
+    try { await fb.fs.collection('users').limit(1).get(); ACC.admin = true; } catch (e) { ACC.admin = false; }
+    if (ACC.admin) { ACC.ok = true; startData(); return { ok: true, admin: true, costRead: true, costWrite: true }; }
+    let p = null; try { const s = await fb.fs.doc('users/' + email).get(); p = s.exists ? s.data() : null; } catch (e) {}
+    if (!p || p.active !== true) return { ok: false, msg: 'حسابك غير مفعّل أو بدون صلاحيات. تواصل مع المدير.' };
+    ACC.ok = true; ACC.acl = p.acl || {}; ACC.cols = p.cols || {}; ACC.name = p.name || p.username || ACC.name;
+    startData();
+    return { ok: true, admin: false, costRead: !!ACC.acl.costRead, costWrite: !!ACC.acl.costWrite, pages: p.pages || {} };
+  };
+  window.__whStop = () => { stopData(); ACC.ok = false; };
+  function stopData() { unsubs.forEach(f => { try { f(); } catch (e) {} }); unsubs = []; }
+  function sub(coll, key, ok) {
+    if (!ok) return;
+    unsubs.push(fb.fs.collection(coll).onSnapshot(s => { D[key] = s.docs.map(d => ({ id: d.id, ...d.data() })); sched(); }, () => {}));
+  }
+  function startData() {
+    stopData();
+    const anyWh = WH_PAGES.some(x => canView(x[0]));
+    sub('wh_warehouses', 'warehouses', anyWh); sub('wh_items', 'items', anyWh); sub('wh_projects', 'projects', anyWh);
+    sub('wh_purchases', 'purchases', canView('whPurch') || canView('whDash'));
+    sub('wh_issues', 'issues', canView('whIssues') || canView('whDash'));
+    if (canView('whPrices')) unsubs.push(fb.fs.collection('wh_prices').onSnapshot(s => { D.prices = {}; s.docs.forEach(d => { D.prices[d.id] = Number(d.data().price) || 0; }); sched(); }, () => {}));
+    if (anyWh) unsubs.push(fb.fs.collection('wh_meta').onSnapshot(s => { s.docs.forEach(d => { D.cols[d.id.replace('cols_', '')] = d.data().cols || []; }); sched(); }, () => {}));
+    if (ACC.admin) unsubs.push(fb.fs.collection('users').onSnapshot(s => { D.users = s.docs.map(d => ({ id: d.id, ...d.data() })); sched(); }, () => {}));
+  }
+  function sched() {
+    clearTimeout(rt);
+    rt = setTimeout(() => {
+      const ae = document.activeElement;
+      if (ae && /INPUT|SELECT|TEXTAREA/.test(ae.tagName) && ae.closest('[id^="tab-wh"]')) { dirty = true; return; }
+      render();
+    }, 120);
+  }
+  document.addEventListener('focusout', () => setTimeout(() => {
+    if (!dirty) return; const ae = document.activeElement;
+    if (!(ae && /INPUT|SELECT|TEXTAREA/.test(ae.tagName))) { dirty = false; render(); }
+  }, 300));
+
+  // ---------- واجهة التنقل ----------
+  function mkBtn(k, label) {
+    const b = document.createElement('button'); b.dataset.tab = k;
+    b.className = 'tab-btn whitespace-nowrap text-right px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border border-transparent hover:border-brand-500 transition';
+    b.innerHTML = '<span class="nico"><svg viewBox="0 0 24 24">' + NAVSVG[k] + '</svg></span><span>' + label + '</span>';
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(x => x.classList.remove('active'));
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.add('hidden'));
+      b.classList.add('active'); $('tab-' + k).classList.remove('hidden'); render();
+    });
+    return b;
+  }
+  function build() {
+    if (built) return; built = true;
+    const nav = document.querySelector('.tab-btn').parentElement, host = $('tab-catalog').parentElement;
+    const hd = document.createElement('div'); hd.id = 'whNavHead'; hd.className = 'text-[11px] font-bold opacity-60 px-2 pt-2'; hd.textContent = '🏬 نظام المخازن';
+    nav.appendChild(hd);
+    WH_PAGES.concat([['whUsers', 'إدارة المستخدمين']]).forEach(([k, l]) => {
+      nav.appendChild(mkBtn(k, l));
+      const s = document.createElement('section'); s.id = 'tab-' + k; s.className = 'tab-pane hidden space-y-4'; host.appendChild(s);
+    });
+    ['dl-wh-items', 'dl-wh-proj'].forEach(id => { const d = document.createElement('datalist'); d.id = id; document.body.appendChild(d); });
+  }
+  window.__whApply = a => {
+    build();
+    COST_PAGES.forEach(([k]) => {
+      const b = document.querySelector('.tab-btn[data-tab="' + k + '"]'), pane = $('tab-' + k);
+      const lv = ACC.admin ? 'edit' : ((a.pages || {})[k] || 'none');
+      if (b) b.style.display = lv === 'none' ? 'none' : '';
+      if (pane) pane.inert = (lv === 'view');
+    });
+    WH_PAGES.forEach(([k]) => { document.querySelector('.tab-btn[data-tab="' + k + '"]').style.display = canView(k) ? '' : 'none'; });
+    document.querySelector('.tab-btn[data-tab="whUsers"]').style.display = ACC.admin ? '' : 'none';
+    $('whNavHead').style.display = (ACC.admin || WH_PAGES.some(x => canView(x[0]))) ? '' : 'none';
+    const lo = $('btnLogoutAll'); if (lo) lo.style.display = ACC.admin ? '' : 'none';
+    const act = document.querySelector('.tab-btn.active');
+    if (!act || act.style.display === 'none') { const f = [...document.querySelectorAll('.tab-btn')].find(b => b.style.display !== 'none'); if (f) f.click(); }
+    render();
+  };
+
+  // ---------- أدوات ----------
+  const sel = (attrs, opts, val, blank) => `<select class="input-ui" ${attrs}>${blank ? '<option value=""></option>' : ''}${[...opts, ...(val && !opts.some(o => String(o[0]) === String(val)) ? [[val, val]] : [])].map(o => `<option value="${esc(o[0])}" ${String(o[0]) === String(val) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
+  function modal(inner, wide) {
+    const o = document.createElement('div'); o.className = 'aov'; o.style.cssText = 'background:rgba(0,0,0,.5);z-index:10000;overflow:auto;align-items:flex-start';
+    o.innerHTML = '<div class="acard" style="max-width:' + (wide ? '900px' : '420px') + ';margin:24px auto">' + inner + '</div>';
+    document.body.appendChild(o); o.close = () => o.remove(); return o;
+  }
+  function colsOf(p) {
+    const f = FIXED[p].cols.map(([k, l, t]) => ({ k, l, t, dyn: false }));
+    const d = dynCols(p).map(c => ({ k: c.key, l: c.label, t: c.type || 'text', dyn: true }));
+    const all = [...f, ...d].filter(c => colLvl(p, c.k) !== 'hide');
+    if (p === 'whPurch' && canView('whPrices')) all.push({ k: '__price', l: 'سعر الوحدة', t: 'num', dyn: false, price: true });
+    return all;
+  }
+  function itemMap() { const m = {}; D.items.forEach(i => { m[String(i.code)] = i; }); return m; }
+  function ledger() {
+    const bal = {}, sq = {}, sv = {}, alloc = {};
+    D.purchases.forEach(r => {
+      const c = String(r.itemCode), q = num(r.qty); bal[c] = (bal[c] || 0) + q;
+      const pr = D.prices[r.id]; if (pr > 0) { sq[c] = (sq[c] || 0) + q; sv[c] = (sv[c] || 0) + q * pr; }
+      if (r.target === 'project' && r.projectCode) { const k = r.projectCode; (alloc[k] = alloc[k] || {})[c] = ((alloc[k] || {})[c] || 0) + q; }
+    });
+    D.issues.forEach(r => {
+      const c = String(r.itemCode), q = num(r.qty); bal[c] = (bal[c] || 0) - q;
+      if (r.projectCode && alloc[r.projectCode] && alloc[r.projectCode][c] !== undefined) alloc[r.projectCode][c] -= q;
+    });
+    const avg = c => sq[c] ? sv[c] / sq[c] : 0;
+    return { bal, avg, alloc };
+  }
+  function display(c, v) {
+    if (c.t === 'wh') { const w = D.warehouses.find(x => String(x.code) === String(v)); return w ? w.code + ' - ' + w.name : v; }
+    if (c.t === 'target') return v === 'project' ? 'تبع مشروع' : 'ستوك للمخزن';
+    if (c.t === 'num' && v !== '') return Number(v).toLocaleString('en-US', { maximumFractionDigits: 3 });
+    return v;
+  }
+  function cell(p, r, c) {
+    const val = c.price ? (D.prices[r.id] ?? '') : (c.dyn ? ((r.extra || {})[c.k] ?? '') : (r[c.k] ?? ''));
+    const ro = c.price ? !canEdit('whPrices') : colLvl(p, c.k) !== 'edit';
+    if (ro) return '<span>' + esc(display(c, val)) + '</span>';
+    const a = `data-p="${p}" data-id="${esc(r.id)}" data-k="${esc(c.k)}" data-dyn="${c.dyn ? 1 : 0}" onchange="WHX.save(this)"`;
+    if (c.t === 'num') return `<input type="number" step="any" class="input-ui w-24" value="${esc(val)}" ${a}/>`;
+    if (c.t === 'date') return `<input type="date" class="input-ui" value="${esc(val)}" ${a}/>`;
+    if (c.t === 'wh') return sel(a, D.warehouses.map(w => [w.code, w.code + ' - ' + w.name]), val, true);
+    if (c.t === 'target') return sel(a, [['stock', 'ستوك للمخزن'], ['project', 'تبع مشروع']], val);
+    if (c.t === 'status') return sel(a, ['جاري', 'منتهي', 'متوقف'].map(x => [x, x]), val);
+    if (c.t === 'item') return `<input list="dl-wh-items" class="input-ui w-28" value="${esc(val)}" ${a}/>`;
+    if (c.t === 'proj') return `<input list="dl-wh-proj" class="input-ui w-28" value="${esc(val)}" ${a}/>`;
+    return `<input class="input-ui min-w-[110px]" value="${esc(val)}" ${a}/>`;
+  }
+  function table(p, rows, calc, opts) {
+    opts = opts || {}; const cs = colsOf(p), ed = canEdit(permPage(p));
+    const th = cs.map(c => '<th>' + esc(c.l) + '</th>').join('') + (calc || []).map(c => '<th>' + c.l + '</th>').join('') + (ed ? '<th></th>' : '');
+    const body = rows.map(r => '<tr>' + cs.map(c => '<td>' + cell(p, r, c) + '</td>').join('') + (calc || []).map(c => '<td>' + c.fn(r) + '</td>').join('') + (ed ? `<td><button class="text-red-500 font-bold" onclick="WHX.del('${p}','${esc(r.id)}')">✕</button></td>` : '') + '</tr>').join('');
+    return `<div class="overflow-x-auto"><table class="data-table min-w-[700px]"><thead><tr>${th}</tr></thead><tbody>${body || '<tr><td colspan="20" style="text-align:center;opacity:.6">لا توجد بيانات</td></tr>'}</tbody></table></div>`;
+  }
+  function toolbar(p, title, extra) {
+    const ed = canEdit(permPage(p));
+    return `<div class="flex flex-wrap items-center gap-2 mb-3"><h2 class="font-extrabold text-sm sm:text-base ml-auto">${title}</h2>
+      <input class="input-ui w-44" placeholder="بحث..." value="${esc(F.q[p] || '')}" onchange="WHX.q('${p}',this.value)"/>${extra || ''}
+      ${ed ? `<button class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white" onclick="WHX.add('${p}')">+ إضافة</button>` : ''}
+      ${ACC.admin ? `<button class="px-3 py-1.5 rounded-lg text-xs font-bold surface hover:border-brand-500" onclick="WHX.colsMgr('${p}')">⚙️ أعمدة مخصصة</button>` : ''}</div>`;
+  }
+  const filt = (p, rows) => { const q = (F.q[p] || '').trim().toLowerCase(); return q ? rows.filter(r => JSON.stringify(r).toLowerCase().includes(q)) : rows; };
+  const byDate = rows => [...rows].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.createdAt || 0) - (a.createdAt || 0));
+
+  // ---------- الصفحات ----------
+  function rStock(el) {
+    const L = ledger(), im = itemMap(), pv = canView('whPrices'), ed = canEdit('whStock');
+    const whT = `<div class="surface rounded-2xl p-4"><div class="flex items-center gap-2 mb-2"><h2 class="font-extrabold text-sm ml-auto">🏬 المخازن (الكود والاسم)</h2>${ed ? '<button class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white" onclick="WHX.add(\'whWh\')">+ مخزن</button>' : ''}</div>${table('whWh', [...D.warehouses].sort((a, b) => String(a.code).localeCompare(String(b.code))))}</div>`;
+    let rows = filt('whStock', D.items); if (F.wh) rows = rows.filter(r => r.warehouse === F.wh);
+    rows = [...rows].sort((a, b) => String(a.warehouse).localeCompare(String(b.warehouse)) || String(a.code).localeCompare(String(b.code)));
+    const calc = [{ l: 'الرصيد', fn: r => { const b = L.bal[String(r.code)] || 0, low = num(r.minQty) > 0 && b <= num(r.minQty) || b < 0; return `<b style="color:${low ? '#dc2626' : '#16a34a'}">${fmt(b)}</b>`; } }];
+    if (pv) calc.push({ l: 'قيمة الرصيد', fn: r => fmt(Math.max(0, L.bal[String(r.code)] || 0) * L.avg(String(r.code))) });
+    const whSel = `<select class="input-ui w-40" onchange="WHX.fwh(this.value)"><option value="">كل المخازن</option>${D.warehouses.map(w => `<option value="${esc(w.code)}" ${F.wh === w.code ? 'selected' : ''}>${esc(w.code + ' - ' + w.name)}</option>`).join('')}</select>`;
+    el.innerHTML = whT + `<div class="surface rounded-2xl p-4">${toolbar('whStock', '📦 الأصناف والأرصدة', whSel)}${table('whStock', rows, calc)}<p class="text-[11px] opacity-60 mt-2">الرصيد = المشتريات − المسحوبات (بكود الصنف). ${pv ? 'القيمة = الرصيد × متوسط سعر الشراء.' : ''}</p></div>`;
+  }
+  function rMoves(el, p, title) {
+    const im = itemMap(), rows = byDate(filt(p, p === 'whPurch' ? D.purchases : D.issues));
+    const calc = [{ l: 'اسم الصنف', fn: r => { const i = im[String(r.itemCode)]; return i ? esc(i.name) + ' <small class="opacity-60">' + esc([i.size, i.color].filter(Boolean).join(' / ')) + '</small>' : '<span style="color:#dc2626">كود غير مسجل</span>'; } }];
+    const note = p === 'whPurch' ? 'الإضافة تُسجَّل تلقائياً في رصيد الصنف. «الوجهة»: ستوك للمخزن أو تبع مشروع معين.' : 'المسحوبات تخصم من رصيد الصنف تلقائياً بكود الصنف، ولا تعرض أي أسعار.';
+    el.innerHTML = `<div class="surface rounded-2xl p-4">${toolbar(p, title)}${table(p, rows, calc)}<p class="text-[11px] opacity-60 mt-2">${note}</p></div>`;
+  }
+  function rProj(el) {
+    el.innerHTML = `<div class="surface rounded-2xl p-4">${toolbar('whProj', '🗂️ مشاريع المخازن (منفصلة عن مشاريع التكلفة)')}${table('whProj', filt('whProj', [...D.projects].sort((a, b) => String(a.code).localeCompare(String(b.code)))))}</div>`;
+  }
+  function mk(id, cfg) { const e = $(id); if (!e || typeof Chart === 'undefined') return; if (CH[id]) CH[id].destroy(); CH[id] = new Chart(e, cfg); }
+  function rDash(el) {
+    const L = ledger(), pv = canView('whPrices'), mon = TODAY().slice(0, 7);
+    const sumQ = (rows, m) => rows.filter(r => !m || String(r.date || '').startsWith(m)).reduce((a, r) => a + num(r.qty), 0);
+    let totalVal = 0; const valBy = {}, whVal = {};
+    D.items.forEach(i => { const c = String(i.code), b = Math.max(0, L.bal[c] || 0), v = pv ? b * L.avg(c) : b; totalVal += v; whVal[i.warehouse || '—'] = (whVal[i.warehouse || '—'] || 0) + v; });
+    let projAlloc = 0; const pj = {};
+    Object.keys(L.alloc).forEach(p => Object.keys(L.alloc[p]).forEach(c => { const q = Math.max(0, L.alloc[p][c]); if (!q) return; const v = pv ? q * L.avg(c) : q; pj[p] = (pj[p] || 0) + v; projAlloc += v; }));
+    const stockPart = Math.max(0, totalVal - projAlloc);
+    const short = D.items.filter(i => { const b = L.bal[String(i.code)] || 0; return b < 0 || (num(i.minQty) > 0 && b <= num(i.minQty)); });
+    const K = (a, v, c) => `<div class="surface rounded-2xl p-3"><div class="text-[11px] opacity-70">${a}</div><div class="text-lg sm:text-xl font-extrabold" ${c ? `style="color:${c}"` : ''}>${v}</div></div>`;
+    el.innerHTML = `<div class="grid grid-cols-2 lg:grid-cols-5 gap-3">${K('عدد الأصناف', D.items.length)}${K('عدد المخازن', D.warehouses.length)}${pv ? K('قيمة المخزون', fmt(totalVal) + ' ج', '#c8732e') : K('إجمالي الأرصدة (كمية)', fmt(totalVal), '#c8732e')}${K('المضاف هذا الشهر (كمية)', fmt(sumQ(D.purchases, mon)), '#16a34a')}${K('المسحوب هذا الشهر (كمية)', fmt(sumQ(D.issues, mon)), '#dc2626')}</div>
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+        <div class="surface rounded-2xl p-4 lg:col-span-2"><h3 class="text-xs font-bold mb-2">حركة الإضافات والمسحوبات (آخر 6 شهور)</h3><div style="height:260px"><canvas id="whc1"></canvas></div></div>
+        <div class="surface rounded-2xl p-4"><h3 class="text-xs font-bold mb-2">توزيع الاستوك مقابل المشاريع ${pv ? '(بالقيمة)' : '(بالكمية)'}</h3><div style="height:260px"><canvas id="whc2"></canvas></div></div>
+        <div class="surface rounded-2xl p-4 lg:col-span-3"><h3 class="text-xs font-bold mb-2">${pv ? 'قيمة' : 'أرصدة'} كل مخزن</h3><div style="height:220px"><canvas id="whc3"></canvas></div></div></div>
+      <div class="surface rounded-2xl p-4"><h3 class="text-xs font-bold mb-2">⚠️ تنبيهات النواقص (${short.length})</h3><div class="overflow-x-auto"><table class="data-table"><thead><tr><th>المخزن</th><th>الكود</th><th>الصنف</th><th>الرصيد</th><th>حد الطلب</th></tr></thead><tbody>${short.map(i => `<tr><td>${esc(i.warehouse)}</td><td>${esc(i.code)}</td><td>${esc(i.name)}</td><td style="color:#dc2626;font-weight:700">${fmt(L.bal[String(i.code)] || 0)}</td><td>${fmt(i.minQty)}</td></tr>`).join('') || '<tr><td colspan="5" style="text-align:center;opacity:.6">لا توجد نواقص ✔</td></tr>'}</tbody></table></div></div>`;
+    const ms = []; for (let i = 5; i >= 0; i--) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); ms.push(d.toISOString().slice(0, 7)); }
+    const cs = getComputedStyle(document.documentElement), tx = cs.getPropertyValue('--tx').trim() || '#333';
+    if (typeof Chart !== 'undefined') { Chart.defaults.color = tx; Chart.defaults.font.family = 'Cairo, Tahoma, sans-serif'; }
+    const o = { responsive: true, maintainAspectRatio: false };
+    mk('whc1', { type: 'bar', data: { labels: ms, datasets: [{ label: 'إضافات', data: ms.map(m => sumQ(D.purchases, m)), backgroundColor: '#16a34a' }, { label: 'مسحوبات', data: ms.map(m => sumQ(D.issues, m)), backgroundColor: '#dc2626' }] }, options: o });
+    const pk = Object.keys(pj).sort((a, b) => pj[b] - pj[a]).slice(0, 6);
+    mk('whc2', { type: 'doughnut', data: { labels: ['ستوك المخزن', ...pk.map(k => 'مشروع ' + k)], datasets: [{ data: [stockPart, ...pk.map(k => pj[k])].map(v => Math.round(v)), backgroundColor: ['#c8732e', '#3b82f6', '#6c63ff', '#2ec4b6', '#ffb703', '#ff5d73', '#94a3b8'], borderWidth: 0 }] }, options: o });
+    const wk = Object.keys(whVal);
+    mk('whc3', { type: 'bar', data: { labels: wk, datasets: [{ label: pv ? 'القيمة' : 'الكمية', data: wk.map(k => Math.round(whVal[k])), backgroundColor: '#c8732e' }] }, options: Object.assign({ plugins: { legend: { display: false } } }, o) });
+  }
+
+  // ---------- إدارة المستخدمين ----------
+  const lvOpts = [['none', 'بدون'], ['view', 'رؤية'], ['edit', 'رؤية + كتابة']];
+  const clOpts = [['hide', 'مخفي'], ['view', 'رؤية'], ['edit', 'رؤية + كتابة']];
+  function rUsers(el) {
+    if (!ACC.admin) { el.innerHTML = '<div class="surface rounded-2xl p-4">لوحة المدير فقط.</div>'; return; }
+    if (Date.now() > gateUntil) {
+      el.innerHTML = `<div class="surface rounded-2xl p-6 max-w-md"><h2 class="font-extrabold mb-1">🔒 تحقق إضافي للمدير</h2><p class="text-xs opacity-70 mb-3">اكتب كلمة مرور حسابك لفتح إدارة المستخدمين (تفتح لمدة 10 دقائق).</p><input id="gatePw" type="password" class="input-ui w-full mb-2" placeholder="كلمة مرورك" autocomplete="current-password"/><p id="gateErr" class="text-xs mb-2" style="color:#d64545;min-height:1em"></p><button class="px-4 py-2 rounded-xl bg-brand-600 text-white text-sm font-bold" onclick="WHX.gate()">فتح</button></div>`;
+      const g = $('gatePw'); if (g) g.addEventListener('keydown', e => { if (e.key === 'Enter') WHX.gate(); }); return;
+    }
+    const rows = [...D.users].sort((a, b) => String(a.id).localeCompare(String(b.id))).map(u => `<tr><td class="font-bold">${esc(u.username || uname(u.id))}</td><td>${esc(u.name || '')}</td><td>${esc(u.id)}</td><td>${Object.values(u.pages || {}).filter(v => v && v !== 'none').length} صفحة</td><td style="color:${u.active ? '#16a34a' : '#dc2626'};font-weight:700">${u.active ? 'مفعّل' : 'معطّل'}</td><td class="whitespace-nowrap"><button class="text-brand-600 font-bold" onclick="WHX.edit('${esc(u.id)}')">الصلاحيات</button> | <button class="font-bold" onclick="WHX.toggle('${esc(u.id)}')">${u.active ? 'تعطيل' : 'تفعيل'}</button> | <button class="text-red-500 font-bold" onclick="WHX.rmUser('${esc(u.id)}')">حذف الملف</button></td></tr>`).join('');
+    el.innerHTML = `<div class="surface rounded-2xl p-4 text-xs leading-6" style="border:2px solid #d97706"><b>🔐 ملاحظة أمنية (مهمة):</b> الدخول هنا بواسطة <b>Firebase Auth</b>، وصلاحيات القراءة والكتابة تُفرض من <b>قواعد Firestore على السيرفر</b> مش من الصفحة فقط. حفظ يوزر وباسورد داخل ملف HTML نفسه <b>غير آمن</b> لأن أي حد يفتح الكود يشوفهم، فما استخدمتوش.<br>إخفاء الأعمدة يتم في الواجهة، <b>ما عدا الأسعار</b> فهي في مجموعة منفصلة ومحمية فعلاً بالقواعد. لو فيه بيانات حساسة، حطها كأسعار أو اعتبر المستخدم موثوقاً.</div>
+      <div class="surface rounded-2xl p-4"><h2 class="font-extrabold text-sm mb-3">➕ إضافة مستخدم</h2><div class="grid grid-cols-1 md:grid-cols-4 gap-2">
+        <input id="nuUser" class="input-ui" placeholder="اسم الدخول (مثال: ahmed)"/><input id="nuName" class="input-ui" placeholder="الاسم الظاهر"/><input id="nuPw" type="password" class="input-ui" placeholder="كلمة المرور (6 أحرف على الأقل)"/>
+        <button class="px-4 py-2 rounded-xl bg-brand-600 text-white text-sm font-bold" onclick="WHX.newUser()">إنشاء وتحديد الصلاحيات</button></div><p id="nuMsg" class="text-xs mt-2 opacity-80"></p></div>
+      <div class="surface rounded-2xl p-4"><h2 class="font-extrabold text-sm mb-3">👥 المستخدمون</h2><div class="overflow-x-auto"><table class="data-table"><thead><tr><th>اسم الدخول</th><th>الاسم</th><th>معرّف الحساب</th><th>الصفحات</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody>${rows || '<tr><td colspan="6" style="text-align:center;opacity:.6">لا يوجد مستخدمون بعد</td></tr>'}</tbody></table></div>
+      <p class="text-[11px] opacity-60 mt-2">لتغيير كلمة مرور مستخدم: يغيّرها هو من «🔐 الحساب»، أو احذف حسابه من Firebase Authentication وأنشئه من جديد هنا. تعطيل المستخدم يمنعه فوراً من كل البيانات.</p></div>`;
+  }
+  function permEditor(email) {
+    const u = D.users.find(x => x.id === email) || { id: email, pages: {}, cols: {}, active: true };
+    const pg = { ...(u.pages || {}) }, cl = JSON.parse(JSON.stringify(u.cols || {}));
+    const allP = [...COST_PAGES, ...WH_PAGES, ['whPrices', 'الأسعار وقيمة المخزون']];
+    const pagesHTML = allP.map(([k, l]) => `<div class="flex items-center justify-between gap-2 py-1 border-b border-dashed" style="border-color:var(--bd)"><span class="text-xs">${esc(l)}</span><select class="input-ui w-36" data-pk="${k}">${lvOpts.map(o => `<option value="${o[0]}" ${(pg[k] || 'none') === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>`).join('');
+    const colsHTML = ['whStock', 'whPurch', 'whIssues', 'whProj'].map(p => {
+      const cs = [...FIXED[p].cols.map(([k, l]) => ({ k, l })), ...dynCols(p).map(c => ({ k: c.key, l: c.label }))];
+      return `<div class="mt-3"><div class="text-xs font-bold text-brand-600">${esc(WH_PAGES.find(x => x[0] === p)[1])}</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4">${cs.map(c => `<div class="flex items-center justify-between gap-2 py-1"><span class="text-xs">${esc(c.l)}</span><select class="input-ui w-32" data-cp="${p}" data-ck="${esc(c.k)}">${clOpts.map(o => `<option value="${o[0]}" ${((cl[p] || {})[c.k] || 'auto') === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}<option value="auto" ${!(cl[p] || {})[c.k] ? 'selected' : ''}>حسب الصفحة</option></select></div>`).join('')}</div></div>`;
+    }).join('');
+    const m = modal(`<h2 style="font-weight:800;margin:0 0 4px">🔑 صلاحيات: ${esc(u.username || uname(email))}</h2><p style="font-size:.8rem;opacity:.8;margin:0 0 10px">اختار لكل صفحة: بدون / رؤية / رؤية + كتابة. لو أعطيت أي صفحة تكلفة، المستخدم هيقدر يقرا بيانات التكلفة كلها على السيرفر (الإخفاء بين صفحات التكلفة في الواجهة فقط).</p>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6"><div>${pagesHTML}</div><div><div class="text-xs font-bold mb-1">صلاحيات الأعمدة (صفحات المخازن)</div>${colsHTML}</div></div>
+      <div style="display:flex;gap:8px;margin-top:14px"><button class="ab" id="peSave" style="margin:0">حفظ</button><button class="ab g" id="peClose" style="margin:0">إغلاق</button></div>`, true);
+    m.querySelector('#peClose').onclick = () => m.close();
+    m.querySelector('#peSave').onclick = async () => {
+      m.querySelectorAll('[data-pk]').forEach(s => { pg[s.dataset.pk] = s.value; });
+      m.querySelectorAll('[data-cp]').forEach(s => { const p = s.dataset.cp; cl[p] = cl[p] || {}; if (s.value === 'auto') delete cl[p][s.dataset.ck]; else cl[p][s.dataset.ck] = s.value; });
+      const costK = COST_PAGES.map(x => x[0]);
+      const acl = { costRead: costK.some(k => pg[k] && pg[k] !== 'none'), costWrite: costK.some(k => pg[k] === 'edit') };
+      ['whDash', 'whStock', 'whPurch', 'whIssues', 'whProj', 'whPrices'].forEach(k => { acl[k] = pg[k] || 'none'; });
+      const wf = {};
+      ['whStock', 'whPurch', 'whIssues', 'whProj'].forEach(p => {
+        const lv = pg[p] || 'none'; const cs = [...FIXED[p].cols.map(c => ({ k: c[0], dyn: false })), ...dynCols(p).map(c => ({ k: c.key, dyn: true }))];
+        const ed = lv === 'edit' ? cs.filter(c => ((cl[p] || {})[c.k] || 'edit') === 'edit') : [];
+        wf[p] = ed.filter(c => !c.dyn).map(c => c.k).concat(ed.some(c => c.dyn) ? ['extra'] : []);
+      });
+      try { await fb.fs.doc('users/' + email).set({ username: u.username || uname(email), name: u.name || '', active: u.active !== false, pages: pg, cols: cl, acl, wf, updatedAt: Date.now() }); toast('تم حفظ الصلاحيات ✔'); m.close(); }
+      catch (e) { toast('تعذر الحفظ'); }
+    };
+  }
+  async function createAuth(email, pw) {
+    let app2 = firebase.apps.find(a => a.name === 'sec') || firebase.initializeApp(fb.cfg, 'sec');
+    try { await app2.auth().createUserWithEmailAndPassword(email, pw); return { ok: true }; }
+    catch (e) { return { ok: false, code: e.code }; }
+    finally { try { await app2.auth().signOut(); } catch (e) {} }
+  }
+
+  // ---------- أحداث ----------
+  const SP = { whStock: 'whStock' };
+  window.WHX = {
+    q(p, v) { F.q[p] = v; render(); }, fwh(v) { F.wh = v; render(); },
+    async save(el) {
+      const p = el.dataset.p, id = el.dataset.id, k = el.dataset.k; let v = el.value;
+      const c = [...FIXED[p].cols.map(([kk, l, t]) => ({ k: kk, t })), { k: '__price', t: 'num' }, ...dynCols(p).map(x => ({ k: x.key, t: x.type }))].find(x => x.k === k);
+      if (c && c.t === 'num') v = Number(v) || 0;
+      if (p === 'whStock' && k === 'code' && D.items.some(i => i.id !== id && String(i.code) === String(v) && v !== '')) { toast('كود الصنف مكرر'); render(); return; }
+      try {
+        if (k === '__price') await fb.fs.doc('wh_prices/' + id).set({ price: v });
+        else await fb.fs.doc(FIXED[p].coll + '/' + id).update(el.dataset.dyn === '1' ? { ['extra.' + k]: v } : { [k]: v });
+      } catch (e) { toast(e && e.code === 'permission-denied' ? 'ليس لديك صلاحية لهذا التعديل' : 'تعذر الحفظ'); render(); }
+    },
+    async add(p) {
+      const t = TODAY(), base = { whStock: { warehouse: (D.warehouses[0] || {}).code || '', code: '', name: '', size: '', color: '', date: t, unit: '', minQty: 0 }, whPurch: { date: t, itemCode: '', qty: 0, target: 'stock', projectCode: '' }, whIssues: { date: t, itemCode: '', qty: 0, projectCode: '' }, whProj: { code: '', name: '', client: '', status: 'جاري', date: t }, whWh: { code: '', name: '' } }[p];
+      try { await fb.fs.collection(FIXED[p].coll).add({ ...base, ...(p === 'whWh' ? {} : { extra: {} }), createdAt: Date.now() }); } catch (e) { toast('ليس لديك صلاحية الإضافة'); }
+    },
+    async del(p, id) {
+      if (!(await uiConfirm('حذف هذا السطر نهائياً؟'))) return;
+      try { await fb.fs.doc(FIXED[p].coll + '/' + id).delete(); if (p === 'whPurch') { try { await fb.fs.doc('wh_prices/' + id).delete(); } catch (e) {} } } catch (e) { toast('تعذر الحذف (صلاحيات)'); }
+    },
+    async colsMgr(p) {
+      const title = (WH_PAGES.find(x => x[0] === p) || [0, ''])[1];
+      const draw = () => {
+        const cur = dynCols(p), have = cur.map(c => c.label);
+        m.querySelector('#cmBody').innerHTML = (cur.map((c, i) => `<div class="flex items-center gap-2 py-1"><span class="flex-1 text-sm">${esc(c.label)}</span><select class="input-ui w-28" onchange="WHX.colType('${p}',${i},this.value)"><option value="text" ${c.type === 'text' ? 'selected' : ''}>نص</option><option value="num" ${c.type === 'num' ? 'selected' : ''}>رقم</option><option value="date" ${c.type === 'date' ? 'selected' : ''}>تاريخ</option></select><button class="text-red-500 font-bold" onclick="WHX.colDel('${p}',${i})">✕</button></div>`).join('') || '<p class="text-xs opacity-60">لا توجد أعمدة مخصصة بعد.</p>') +
+          `<div class="text-xs font-bold mt-3 mb-1">اقتراحات جاهزة (اضغط للإضافة):</div><div class="flex flex-wrap gap-2">${(SUGG[p] || []).filter(x => !have.includes(x)).map(x => `<button class="px-3 py-1 rounded-full text-xs border" style="border-color:var(--bd)" onclick="WHX.colAdd('${p}','${esc(x)}')">+ ${esc(x)}</button>`).join('') || '<span class="text-xs opacity-60">تمت إضافة كل الاقتراحات</span>'}</div>
+          <div class="flex gap-2 mt-3"><input id="cmNew" class="input-ui flex-1" placeholder="اسم عمود جديد"/><button class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white" onclick="WHX.colAdd('${p}',document.getElementById('cmNew').value)">إضافة</button></div>`;
+      };
+      const m = modal(`<h2 style="font-weight:800;margin:0 0 4px">⚙️ أعمدة مخصصة: ${esc(title)}</h2><p style="font-size:.75rem;opacity:.7;margin:0 0 8px">الاقتراحات قائمة جاهزة حسب نوع الصفحة (مش ذكاء اصطناعي حي). الأعمدة بتتحفظ مع الجدول وتظهر لكل المستخدمين حسب صلاحياتهم.</p><div id="cmBody"></div><button class="ab g" id="cmClose">إغلاق</button>`);
+      m.querySelector('#cmClose').onclick = () => { m.close(); window.__cmRedraw = null; };
+      window.__cmRedraw = draw; draw();
+    },
+    async colSave(p, cols) { D.cols[p] = cols; try { await fb.fs.doc('wh_meta/cols_' + p).set({ cols }); } catch (e) { toast('تعذر حفظ الأعمدة'); } if (window.__cmRedraw) window.__cmRedraw(); render(); },
+    colAdd(p, label) { label = String(label || '').trim(); if (!label || dynCols(p).some(c => c.label === label)) return; this.colSave(p, [...dynCols(p), { key: 'c' + Date.now().toString(36), label, type: 'text' }]); },
+    colDel(p, i) { const c = [...dynCols(p)]; c.splice(i, 1); this.colSave(p, c); },
+    colType(p, i, t) { const c = dynCols(p).map(x => ({ ...x })); c[i].type = t; this.colSave(p, c); },
+    async gate() {
+      const pw = ($('gatePw') || {}).value || ''; if (!pw) return;
+      try { const u = fb.auth.currentUser; await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw)); gateUntil = Date.now() + 600000; render(); }
+      catch (e) { const g = $('gateErr'); if (g) g.textContent = 'كلمة المرور غير صحيحة'; }
+    },
+    edit(email) { permEditor(email); },
+    async toggle(email) { const u = D.users.find(x => x.id === email); if (!u) return; try { await fb.fs.doc('users/' + email).update({ active: !u.active }); } catch (e) { toast('تعذر التنفيذ'); } },
+    async rmUser(email) { if (!(await uiConfirm('حذف ملف صلاحيات هذا المستخدم؟ (يفقد كل الوصول فوراً)'))) return; try { await fb.fs.doc('users/' + email).delete(); } catch (e) { toast('تعذر الحذف'); } },
+    async newUser() {
+      const un = $('nuUser').value.trim(), nm = $('nuName').value.trim(), pw = $('nuPw').value, msg = $('nuMsg');
+      if (!un || pw.length < 6) { msg.textContent = 'اكتب اسم الدخول وكلمة مرور 6 أحرف على الأقل.'; return; }
+      const email = toEmail(un); msg.textContent = 'جاري الإنشاء...';
+      const r = await createAuth(email, pw);
+      if (!r.ok && r.code !== 'auth/email-already-in-use') {
+        msg.textContent = r.code === 'auth/admin-restricted-operation' ? 'إنشاء الحسابات من الصفحة مقفول في Firebase. فعّل «Enable create (sign-up)» (آمن مع القواعد) أو أنشئ المستخدم من Firebase Authentication > Users ثم أضفه هنا بنفس الاسم.' : (r.code === 'auth/weak-password' ? 'كلمة المرور ضعيفة.' : 'تعذر إنشاء الحساب (' + (r.code || '') + ').'); return;
+      }
+      try { await fb.fs.doc('users/' + email).set({ username: un.toLowerCase(), name: nm, active: true, pages: {}, cols: {}, acl: { costRead: false, costWrite: false }, wf: {}, updatedAt: Date.now() }); } catch (e) { msg.textContent = 'تعذر حفظ الملف الشخصي.'; return; }
+      msg.textContent = 'تم الإنشاء ✔ حدّد الصلاحيات الآن.'; $('nuUser').value = $('nuName').value = $('nuPw').value = ''; setTimeout(() => permEditor(email), 300);
+    }
+  };
+
+  function render() {
+    if (!ACC.ok || !built) return;
+    const dl1 = $('dl-wh-items'), dl2 = $('dl-wh-proj');
+    if (dl1) dl1.innerHTML = D.items.map(i => `<option value="${esc(i.code)}">${esc(i.name)}</option>`).join('');
+    if (dl2) dl2.innerHTML = D.projects.map(p => `<option value="${esc(p.code)}">${esc(p.name)}</option>`).join('');
+    const R = { whDash: rDash, whStock: rStock, whPurch: el => rMoves(el, 'whPurch', '🛒 الإضافات / المشتريات'), whIssues: el => rMoves(el, 'whIssues', '📤 المسحوبات'), whProj: rProj, whUsers: rUsers };
+    Object.keys(R).forEach(k => { const el = $('tab-' + k); if (el && !el.classList.contains('hidden')) R[k](el); });
+  }
+})();
+
+</script>
 </body>
 </html>
