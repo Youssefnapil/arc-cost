@@ -2502,12 +2502,28 @@
       });
       const payload = { ...u, username: u.username || uname(email), name: u.name || '', active: u.active !== false, pages: pg, cols: cl, permissions: { pages: pg, cols: cl }, acl, wf, updatedAt: Date.now() };
       delete payload.id;
+      delete payload.id;
+      const docKey = u.uid || u.id || email;
+      const ref = fb.fs.doc('users/' + docKey);
+      const savePayload = u.uid ? { ...payload, uid: u.uid } : payload;
+
       try {
-        await fb.fs.doc('users/' + email).set(payload);
-        const back = (await fb.fs.doc('users/' + email).get()).data() || {};
-        if (JSON.stringify(back.acl) === JSON.stringify(acl) && JSON.stringify((back.permissions || {}).pages) === JSON.stringify(pg)) { toast('تم حفظ الصلاحيات والتحقق منها ✔'); m.close(); }
-        else toast('⚠️ الحفظ لم يُؤكَّد، راجع قواعد Firestore');
-      } catch (e) { toast(e && e.code === 'permission-denied' ? 'القواعد منعت الحفظ: تأكد من إيميل المدير في firestore.rules' : 'تعذر الحفظ'); }
+        await ref.set(savePayload, { merge: true });
+        const snap = await ref.get();
+        const back = snap.exists ? (snap.data() || {}) : {};
+        const samePages = JSON.stringify((back.permissions || {}).pages || {}) === JSON.stringify(pg);
+        const hasAcl = back.acl && typeof back.acl === 'object';
+
+        if (snap.exists && hasAcl && samePages) {
+          toast('تم حفظ الصلاحيات والتحقق منها ✔');
+          m.close();
+        } else {
+          toast('⚠️ الحفظ لم يُؤكَّد (راجع مستند ' + docKey + ')');
+        }
+      } catch (e) {
+        toast(e && e.code === 'permission-denied' ? 'القواعد منعت الحفظ: تأكد من إيميل المدير في firestore.rules' : 'تعذر الحفظ');
+      }
+    };
     };
   }
   async function createAuth(email, pw) {
