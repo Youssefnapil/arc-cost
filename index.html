@@ -617,6 +617,7 @@
         </div>
       </section>
 
+      <section id="tab-tools" class="tab-pane hidden space-y-4"><div id="tools-root" class="space-y-4"></div></section>
       <section id="tab-review" class="tab-pane hidden space-y-4"><div id="review-root" class="space-y-4"></div></section>
     </main>
   </div>
@@ -646,6 +647,11 @@
     const WORKSHOPS = ['حديد', 'دهان', 'خشب', 'فوم', 'جلد'];
     const ALL_WS = ['حديد', 'دهان', 'خشب', 'فوم', 'جلد', 'عام'];
     const SUB_WS = [['جلد', 'ورشة الجلد'], ['فوم', 'ورشة الفوم'], ['خشب', 'ورشة الخشب'], ['حديد', 'ورشة الحديد'], ['دهان', 'ورشة الدهان']];
+    // الوقت يُخزَّن بالدقائق (أعداد صحيحة) لمنع أخطاء الجمع. غيّر الرقمين لتوسيع القايمة.
+    const MIN_STEP = 10, MIN_MAX = 600;
+    const durLabel = m => { m = Math.round(Number(m) || 0); if (!m) return '—'; const h = Math.floor(m / 60), r = m % 60; return (h ? h + ' ساعة' : '') + (h && r ? ' و ' : '') + (r ? r + ' دقيقة' : ''); };
+    const fmtDur = m => { m = Math.round(Number(m) || 0); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
+    const durOptions = cur => { cur = Math.round(Number(cur) || 0); let o = '<option value="0">—</option>'; for (let m = MIN_STEP; m <= MIN_MAX; m += MIN_STEP) o += `<option value="${m}" ${m === cur ? 'selected' : ''}>${durLabel(m)}</option>`; if (cur && (cur % MIN_STEP || cur > MIN_MAX)) o += `<option value="${cur}" selected>${durLabel(cur)}</option>`; return o; };
     const UNITS = ['متر', 'متر مربع', 'متر مكعب', 'لوح', 'قطعة', 'كيلو', 'لتر', 'طقم'];
 
     const defaultData = () => ({
@@ -800,12 +806,16 @@
     const cfg = () => (state.settings || (state.settings = {}));
     function normState(st) {
       st.settings = Object.assign({ qtyMode: 'total', rateMode: 'worker', util: 100, burden: 0, vat: 14, validDays: 15, targetMargin: 25 }, st.settings || {});
-      st.machines = st.machines || []; st.machineLogs = st.machineLogs || [];
+      st.machines = st.machines || []; st.machineLogs = st.machineLogs || []; st.tools = st.tools || [];
       (st.subGames || []).forEach(g => {
-        if (!g.wsHours) g.wsHours = {};
-        if (g.hoursOther === undefined) g.hoursOther = Object.keys(g.wsHours).length ? 0 : num(g.hours);
-        g.hours = SUB_WS.reduce((a, w) => a + num(g.wsHours[w[0]]), 0) + num(g.hoursOther);
+        if (!g.wsMin) { g.wsMin = {}; SUB_WS.forEach(w => { const h = num((g.wsHours || {})[w[0]]); if (h) g.wsMin[w[0]] = Math.round(h * 60); }); }   // ترحيل البيانات القديمة (ساعات ← دقائق)
+        if (g.otherMin === undefined) g.otherMin = Math.round(num(g.hoursOther !== undefined ? g.hoursOther : (Object.keys(g.wsMin).length ? 0 : g.hours)) * 60);
+        g.wsHours = {}; SUB_WS.forEach(w => { g.wsHours[w[0]] = num(g.wsMin[w[0]]) / 60; });   // نسخة بالساعات للتوافق مع باقي الحسابات
+        g.hoursOther = num(g.otherMin) / 60;
+        g.totalMin = SUB_WS.reduce((a, w) => a + num(g.wsMin[w[0]]), 0) + num(g.otherMin);
+        g.hours = g.totalMin / 60;
       });
+      (st.mainGames || []).forEach(g => { if (g.hoursMin === undefined) g.hoursMin = Math.round(num(g.hours) * 60); g.hours = num(g.hoursMin) / 60; });
       return st;
     }
     function mfgRate(code, workerCode) {
@@ -914,6 +924,7 @@
       renderLaborLogs();
       renderOverhead();
       renderInstallations();
+      renderTools();
       renderReview();
       renderCatPicker();
       if (window.renderDashboard) renderDashboard();
@@ -969,26 +980,27 @@
       ].map(k => `<div class="surface rounded-2xl p-3.5 shadow-sm"><div class="text-xs opacity-70 mb-1">${k.l}</div><div class="text-xl font-extrabold ${k.c}">${k.v}</div></div>`).join('');
     }
 
-    window.updSubHours = (i, w, v) => {
-      const g = state.subGames[i]; g.wsHours = g.wsHours || {};
-      if (w === '__other') g.hoursOther = num(v); else g.wsHours[w] = num(v);
+    window.updSubMin = (i, w, v) => {
+      const g = state.subGames[i]; g.wsMin = g.wsMin || {};
+      if (w === '__other') g.otherMin = Math.round(num(v)); else g.wsMin[w] = Math.round(num(v));
       renderAll();
     };
+    window.updMainMin = (i, v) => { state.mainGames[i].hoursMin = Math.round(num(v)); renderAll(); };
     function renderCatalog() {
       document.getElementById('main-games-tbody').innerHTML = state.mainGames.map((g, i) => `<tr>
           <td><input class="input-ui w-28" value="${esc(g.code)}" onchange="upd('mainGames',${i},'code',this.value)"/></td>
           <td><input class="input-ui" value="${esc(g.name)}" onchange="upd('mainGames',${i},'name',this.value)"/></td>
           <td><input class="input-ui w-32" value="${esc(g.category)}" onchange="upd('mainGames',${i},'category',this.value)"/></td>
-          <td><input type="number" step="0.5" class="input-ui w-24" value="${g.hours}" onchange="upd('mainGames',${i},'hours',this.value)"/></td>
+          <td><select class="input-ui w-36" onchange="updMainMin(${i},this.value)">${durOptions(num(g.hoursMin))}</select></td>
           <td><button onclick="del('mainGames',${i})" class="text-red-500 font-bold">✕</button></td>
         </tr>`).join('');
       document.getElementById('sub-games-tbody').innerHTML = state.subGames.map((g, i) => `<tr>
           <td><input class="input-ui w-28" value="${esc(g.code)}" onchange="upd('subGames',${i},'code',this.value)"/></td>
           <td><input class="input-ui min-w-[140px]" value="${esc(g.name)}" onchange="upd('subGames',${i},'name',this.value)"/></td>
           <td><input class="input-ui w-28" value="${esc(g.category)}" onchange="upd('subGames',${i},'category',this.value)"/></td>
-          ${SUB_WS.map(w => `<td><input type="number" step="0.5" min="0" class="input-ui w-20" value="${num((g.wsHours || {})[w[0]]) || ''}" placeholder="0" onchange="updSubHours(${i},'${w[0]}',this.value)"/></td>`).join('')}
-          <td><input type="number" step="0.5" min="0" class="input-ui w-20" value="${num(g.hoursOther) || ''}" placeholder="0" title="ساعات قديمة لم تُوزّع على ورشة بعد" onchange="updSubHours(${i},'__other',this.value)"/></td>
-          <td class="font-extrabold text-brand-600 text-center">${fmt(g.hours)}</td>
+          ${SUB_WS.map(w => `<td><select class="input-ui w-32" onchange="updSubMin(${i},'${w[0]}',this.value)">${durOptions(num((g.wsMin || {})[w[0]]))}</select></td>`).join('')}
+          <td><select class="input-ui w-32" title="وقت قديم لم يُوزّع على ورشة بعد" onchange="updSubMin(${i},'__other',this.value)">${durOptions(num(g.otherMin))}</select></td>
+          <td class="font-extrabold text-brand-600 text-center whitespace-nowrap">${durLabel(g.totalMin)} <span class="text-[10px] opacity-60">(${fmtDur(g.totalMin)})</span></td>
           <td><button onclick="del('subGames',${i})" class="text-red-500 font-bold">✕</button></td>
         </tr>`).join('');
     }
@@ -1470,17 +1482,17 @@
       const allLab = avg(state.mfgCodes.map(m => mfgRate(m.code)).filter(r => r > 0));
       const allOh = avg(WORKSHOPS.map(ws => getWorkshopOhInfo(ws).rate).filter(r => r > 0));
       const parts = SUB_WS.map(([w, label]) => {
-        const h = picked.reduce((a, g) => a + num((g.wsHours || {})[w]), 0);
+        const mins = picked.reduce((a, g) => a + num((g.wsMin || {})[w]), 0), h = mins / 60;
         const lr = avg(state.mfgCodes.filter(m => m.workshop === w).map(m => mfgRate(m.code)).filter(r => r > 0)) || allLab;
         const or = getWorkshopOhInfo(w).rate || allOh;
-        return { w, label, h, labor: h * lr, oh: h * or };
+        return { w, label, h, mins, labor: h * lr, oh: h * or };
       });
-      const oth = picked.reduce((a, g) => a + num(g.hoursOther), 0);
-      if (oth) parts.push({ w: '__o', label: 'غير موزّعة', h: oth, labor: oth * allLab, oh: oth * allOh });
+      const othM = picked.reduce((a, g) => a + num(g.otherMin), 0), oth = othM / 60;
+      if (oth) parts.push({ w: '__o', label: 'غير موزّعة', h: oth, mins: othM, labor: oth * allLab, oh: oth * allOh });
       const hours = parts.reduce((a, x) => a + x.h, 0), labor = parts.reduce((a, x) => a + x.labor, 0), oh = parts.reduce((a, x) => a + x.oh, 0), cost = mats + labor + oh;
       const tm = Math.min(90, Math.max(0, num(cfg().targetMargin))) / 100;
-      const wsHtml = `<div class="flex flex-wrap gap-2 mb-3">${parts.filter(x => x.h > 0).map(x => `<div class="rounded-xl px-3 py-1.5 text-xs surface border" style="border-color:var(--bd)"><b>${x.label}</b><br>${fmt(x.h)} ساعة • ${fmt(x.labor + x.oh)} ج</div>`).join('') || '<span class="text-xs opacity-60">لا توجد ساعات مسجلة للألعاب المختارة</span>'}</div>`;
-      return { hours, lo: hours * (1 - tol), hi: hours * (1 + tol), mats, labor, oh, cost, price: cost / (1 - tm), tm, labRate: hours ? labor / hours : 0, ohRate: hours ? oh / hours : 0, noBom, wsHtml };
+      const wsHtml = `<div class="flex flex-wrap gap-2 mb-3">${parts.filter(x => x.h > 0).map(x => `<div class="rounded-xl px-3 py-1.5 text-xs surface border" style="border-color:var(--bd)"><b>${x.label}</b><br>${durLabel(x.mins)} • ${fmt(x.labor + x.oh)} ج</div>`).join('') || '<span class="text-xs opacity-60">لا توجد ساعات مسجلة للألعاب المختارة</span>'}</div>`;
+      return { totalMin: parts.reduce((a, x) => a + x.mins, 0), hours, lo: hours * (1 - tol), hi: hours * (1 + tol), mats, labor, oh, cost, price: cost / (1 - tm), tm, labRate: hours ? labor / hours : 0, ohRate: hours ? oh / hours : 0, noBom, wsHtml };
     }
     function renderCatPicker() {
       const root = document.getElementById('cat-picker'); if (!root) return;
@@ -1490,7 +1502,7 @@
       let body = '<p class="text-xs opacity-70">اضغط على لعبة رئيسية عشان تظهر ألعابها الفرعية.</p>';
       if (main) {
         const picked = subs.filter(g => cpPick.has(g.code));
-        body = subs.length ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">${subs.map(g => `<label class="flex items-center gap-3 px-3 py-2 rounded-xl border cursor-pointer hover:border-brand-500" style="border-color:var(--bd)"><input type="checkbox" class="cp-box" ${cpPick.has(g.code) ? 'checked' : ''} onchange="cpToggle('${esc(g.code)}')"/><span class="font-bold flex-1">${esc(g.name)}</span><span class="text-xs opacity-70">${num(g.hours)} ساعة</span></label>`).join('')}</div>
+        body = subs.length ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">${subs.map(g => `<label class="flex items-center gap-3 px-3 py-2 rounded-xl border cursor-pointer hover:border-brand-500" style="border-color:var(--bd)"><input type="checkbox" class="cp-box" ${cpPick.has(g.code) ? 'checked' : ''} onchange="cpToggle('${esc(g.code)}')"/><span class="font-bold flex-1">${esc(g.name)}</span><span class="text-xs opacity-70">${durLabel(g.totalMin)}</span></label>`).join('')}</div>
           <div class="flex flex-wrap items-center gap-2"><button onclick="cpAll(true)" class="px-3 py-1.5 rounded-lg text-xs font-bold surface hover:border-brand-500">تحديد الكل</button><button onclick="cpAll(false)" class="px-3 py-1.5 rounded-lg text-xs font-bold surface hover:border-brand-500">إلغاء التحديد</button>
           <label class="text-xs opacity-80">هامش التقدير ± <input type="number" class="input-ui w-16" value="${cpTol}" onchange="cpTolSet(this.value)"/> %</label>
           <button onclick="cpOk()" class="px-6 py-2 rounded-xl bg-brand-600 text-white text-sm font-extrabold">✅ اوك</button></div>`
@@ -1498,8 +1510,8 @@
         if (cpShow) {
           if (!picked.length) body += '<p class="text-sm mt-3 text-amber-600 font-bold">اختار لعبة فرعية واحدة على الأقل ثم اضغط اوك.</p>';
           else { const e = cpEstimate(picked), L = (a, v, c = '') => `<div class="flex justify-between gap-3 py-1 border-b border-dashed" style="border-color:var(--bd)"><span>${a}</span><b class="${c}">${v}</b></div>`;
-            body += `<div class="mt-4 rounded-2xl p-4 border-2 border-brand-500"><div class="text-base font-extrabold mb-1">${esc(main.name)} (${picked.length} ${picked.length === 1 ? 'لعبة' : 'ألعاب'}) هتاخد تقريباً <span class="text-brand-600">${fmt(e.hours)} ساعة</span></div>
-              <div class="text-xs opacity-80 mb-3">يعني من ${fmt(e.lo)} لـ ${fmt(e.hi)} ساعة، وحوالي ${fmt(e.hours / 8)} يوم عمل (لو 8 ساعات في اليوم).</div>
+            body += `<div class="mt-4 rounded-2xl p-4 border-2 border-brand-500"><div class="text-base font-extrabold mb-1">${esc(main.name)} (${picked.length} ${picked.length === 1 ? 'لعبة' : 'ألعاب'}) هتاخد تقريباً <span class="text-brand-600">${durLabel(e.totalMin)}</span></div>
+              <div class="text-xs opacity-80 mb-3">يعني من ${durLabel(Math.round(e.lo * 60))} لـ ${durLabel(Math.round(e.hi * 60))}، وحوالي ${fmt(e.hours / 8)} يوم عمل (لو 8 ساعات في اليوم).</div>
               ${e.wsHtml}<div class="text-sm">${L('خامات (من سجل الخامات)', fmt(e.mats) + ' ج')}${L('أجور (حسب سعر ساعة كل ورشة)', fmt(e.labor) + ' ج')}${L('أوفرهيد (حسب معدل كل ورشة)', fmt(e.oh) + ' ج')}${L('التكلفة التقديرية', fmt(e.cost) + ' ج', 'text-brand-600')}${L('سعر بيع مقترح (هامش ' + Math.round(e.tm * 100) + '%)', fmt(e.price) + ' ج', 'text-emerald-600')}</div>
               ${e.noBom.length ? `<p class="text-[11px] text-amber-600 mt-2">⚠️ مفيش خامات متسجلة في «2. سجل الخامات» لـ: ${e.noBom.map(esc).join('، ')}، فالخامات ممكن تكون أقل من الحقيقي.</p>` : ''}
               <p class="text-[11px] opacity-60 mt-2">تقدير تقريبي مبني على ساعات كل لعبة فرعية ومتوسط تكلفة الساعة والأوفرهيد.</p></div>`; }
@@ -1522,6 +1534,30 @@
     };
     window.reopenProject = async i => { if (!(await uiConfirm('فتح المشروع؟ ستُعاد حساب تكاليفه بالأسعار الحالية.'))) return; const p = state.projects[i]; p.closed = false; p.snap = null; renderAll(); };
     window.applySuggested = i => { const p = state.projects[i], c = calcProject(p); p.salePrice = Math.ceil(c.suggested); renderAll(); toast('تم تطبيق السعر المقترح'); };
+
+    // ===================== بند العدة (كوست برودكشن) =====================
+    const TOOL_STATUS = ['شغالة', 'تحت الصيانة', 'خارج الخدمة'], TOOL_WS = ['جلد', 'فوم', 'خشب', 'حديد', 'دهان', 'عام'];
+    window.addTool = () => { state.tools.push({ code: '', name: '', unit: 'قطعة', qty: 1, price: 0, workshop: 'عام', buyDate: new Date().toISOString().slice(0, 10), lifeMonths: 0, status: 'شغالة', supplier: '', note: '' }); renderAll(); };
+    const toolTotal = r => num(r.qty) * num(r.price), toolDep = r => num(r.lifeMonths) > 0 ? toolTotal(r) / num(r.lifeMonths) : 0;
+    window.exportTools = () => {
+      if (typeof XLSX === 'undefined') { toast('مكتبة Excel غير محمّلة'); return; }
+      const h = ['كود العدة', 'اسم الصنف', 'الوحدة', 'الكمية', 'السعر', 'الإجمالي', 'الورشة المستهلكة', 'تاريخ الشراء', 'العمر الافتراضي (شهور)', 'الإهلاك الشهري', 'الحالة', 'المورد', 'ملاحظات'];
+      const ws = XLSX.utils.aoa_to_sheet([h, ...state.tools.map(r => [r.code, r.name, r.unit, num(r.qty), num(r.price), toolTotal(r), r.workshop, r.buyDate, num(r.lifeMonths), toolDep(r), r.status, r.supplier, r.note])]);
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'بند العدة'); wb.Workbook = { Views: [{ RTL: true }] }; XLSX.writeFile(wb, 'بند-العدة.xlsx'); toast('تم التصدير ✔');
+    };
+    function renderTools() {
+      const root = document.getElementById('tools-root'); if (!root) return;
+      const T = state.tools || [], byWs = {};
+      T.forEach(r => { const w = r.workshop || 'عام', o = byWs[w] = byWs[w] || { n: 0, v: 0, d: 0 }; o.n += num(r.qty); o.v += toolTotal(r); o.d += toolDep(r); });
+      const sel = (i, f, opts, v) => `<select class="input-ui" onchange="upd('tools',${i},'${f}',this.value)">${[...new Set([...opts, v].filter(x => x))].map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+      const inp = (i, f, v, t, w) => `<input ${t === 'n' ? 'type="number" step="any" min="0"' : t === 'd' ? 'type="date"' : ''} class="input-ui ${w || 'min-w-[110px]'}" value="${esc(v == null ? '' : v)}" onchange="upd('tools',${i},'${f}',this.value)"/>`;
+      const totV = T.reduce((a, r) => a + toolTotal(r), 0), totD = T.reduce((a, r) => a + toolDep(r), 0);
+      const cards = Object.keys(byWs).sort().map(w => `<div class="surface rounded-2xl p-3"><div class="text-[11px] opacity-70">ورشة ${esc(w)}</div><div class="text-lg font-extrabold">${fmt(byWs[w].v)} ج</div><div class="text-[11px] opacity-70">${fmt(byWs[w].n)} قطعة • إهلاك شهري ${fmt(byWs[w].d)} ج</div></div>`).join('');
+      root.innerHTML = `<div class="surface rounded-2xl p-4"><div class="flex flex-wrap items-center gap-2 mb-3"><h2 class="font-extrabold text-sm sm:text-base ml-auto">🔧 بند العدة (العدد والمعدات اليدوية)</h2><button class="px-3 py-1.5 rounded-lg text-xs font-bold surface hover:border-brand-500" onclick="exportTools()">📤 تصدير Excel</button><button class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white" onclick="addTool()">+ إضافة عدة</button></div>
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4"><div class="surface rounded-2xl p-3" style="border:2px solid var(--pr)"><div class="text-[11px] opacity-70">إجمالي قيمة العدة</div><div class="text-lg font-extrabold">${fmt(totV)} ج</div><div class="text-[11px] opacity-70">إهلاك شهري ${fmt(totD)} ج</div></div>${cards}</div>
+        <div class="overflow-x-auto"><table class="data-table min-w-[1200px]"><thead><tr><th>كود العدة</th><th>اسم الصنف</th><th>الوحدة</th><th>الكمية</th><th>السعر (للوحدة)</th><th>الإجمالي</th><th>نوع الورشة المستهلكة للعدة</th><th>تاريخ الشراء</th><th>العمر الافتراضي (شهور)</th><th>الإهلاك الشهري</th><th>الحالة</th><th>المورد</th><th>ملاحظات</th><th></th></tr></thead><tbody>${T.map((r, i) => `<tr><td>${inp(i, 'code', r.code, 't', 'w-24')}</td><td>${inp(i, 'name', r.name, 't', 'min-w-[160px]')}</td><td>${inp(i, 'unit', r.unit, 't', 'w-20')}</td><td>${inp(i, 'qty', r.qty, 'n', 'w-20')}</td><td>${inp(i, 'price', r.price, 'n', 'w-24')}</td><td class="font-bold">${fmt(toolTotal(r))}</td><td>${sel(i, 'workshop', TOOL_WS, r.workshop)}</td><td>${inp(i, 'buyDate', r.buyDate, 'd')}</td><td>${inp(i, 'lifeMonths', r.lifeMonths, 'n', 'w-20')}</td><td>${fmt(toolDep(r))}</td><td>${sel(i, 'status', TOOL_STATUS, r.status)}</td><td>${inp(i, 'supplier', r.supplier)}</td><td>${inp(i, 'note', r.note, 't', 'min-w-[140px]')}</td><td><button class="text-red-500 font-bold" onclick="del('tools',${i})">✕</button></td></tr>`).join('') || '<tr><td colspan="14" style="text-align:center;opacity:.6">لا توجد عدد مسجلة. اضغط «+ إضافة عدة».</td></tr>'}</tbody></table></div>
+        <p class="text-[11px] opacity-60 mt-2">الإجمالي = الكمية × السعر. الإهلاك الشهري = الإجمالي ÷ العمر الافتراضي بالشهور (اتركه 0 لو العدة بدون إهلاك). الأرقام بتتزامن مع باقي صفحات كوست برودكشن.</p></div>`;
+    }
 
     function renderReview() {
       const root = document.getElementById('review-root'); if (!root) return;
@@ -1875,7 +1911,7 @@
       const acc = document.createElement('div'); acc.className = 'aov'; acc.style.display = 'none'; acc.style.background = 'rgba(0,0,0,.45)';
       acc.innerHTML = '<div class="acard"><h2 style="font-weight:800;font-size:1.1rem;margin:0 0 4px">🔐 بيانات الدخول</h2><p id="cMsg" style="font-size:.8rem;opacity:.8;margin:0 0 10px">غيّر اسم المستخدم أو كلمة المرور. اترك كلمة المرور الجديدة فاضية لو مش عايز تغيّرها.</p><input class="ax" id="cCur" type="password" placeholder="كلمة المرور الحالية"><input class="ax" id="cUser" placeholder="اسم المستخدم"><input class="ax" id="cNew" type="password" placeholder="كلمة مرور جديدة (اختياري)"><input class="ax" id="cNew2" type="password" placeholder="أعد كتابة كلمة المرور الجديدة"><button class="ab" id="cSave">حفظ</button><button class="ab g" id="cOut">تسجيل خروج</button><button class="ab g" id="cAll">⛔ خروج من كل الأجهزة (بكلمة سر)</button><button class="ab g" id="cClose">إغلاق</button></div>';
       document.body.append(ov, acc);
-      $('aUser').placeholder = 'البريد الإلكتروني'; $('aUser').type = 'email'; $('aUser').autocomplete = 'username';
+      $('aUser').placeholder = 'اسم المستخدم أو البريد الإلكتروني'; $('aUser').type = 'text'; $('aUser').autocomplete = 'username'; $('aUser').autocapitalize = 'off';
       $('aPass2').style.display = 'none'; $('aRemL').style.display = 'none'; $('aGo').textContent = 'دخول'; $('aTitle').textContent = '🔐 تسجيل الدخول';
       $('cUser').style.display = 'none'; $('cNew').placeholder = 'كلمة المرور الجديدة'; $('cNew2').placeholder = 'أعد كتابة كلمة المرور الجديدة';
       $('cMsg').textContent = 'تغيير كلمة المرور. البريد الإلكتروني هو اسم الدخول ولا يتغير من هنا.';
@@ -1887,13 +1923,15 @@
       if (typeof firebase === 'undefined') { msg('تعذر تحميل Firebase. تأكد من الاتصال بالإنترنت ثم أعد تحميل الصفحة.', 1); $('aGo').disabled = true; return; }
       firebase.initializeApp(FIREBASE_CONFIG);
       auth = firebase.auth(); fs = firebase.firestore();
+      window.__fb = { auth, fs, cfg: FIREBASE_CONFIG };
+      fs.settings({ experimentalForceLongPolling: true, ignoreUndefinedProperties: true });
       fs.enablePersistence({ synchronizeTabs: true }).catch(() => {});
 
       $('aForm').onsubmit = async e => {
         e.preventDefault(); const u = $('aUser').value.trim(), p = $('aPass').value;
         if (!u || !p) return msg('اكتب البريد وكلمة المرور.', 1);
         $('aGo').disabled = true; msg('جاري الدخول...');
-        try { await auth.signInWithEmailAndPassword(u, p); }
+        try { await auth.signInWithEmailAndPassword(u.includes('@') ? u.toLowerCase() : u.toLowerCase() + '@arc.local', p); }
         catch (err) { msg(em(err && err.code), 1); }
         $('aGo').disabled = false;
       };
@@ -1951,28 +1989,46 @@
         }
         if (n) badge();
       }
-      async function startCloud() {
+      async function startCloud(canWrite) {
         try {
-          const col = fs.collection('arc'), snap = await col.get();
-          if (snap.empty) { if (!snap.metadata.fromCache && localStorage.getItem(STORAGE_KEY)) await push(); }
-          else applyDocs(snap.docs, false);
-          unsub.push(col.onSnapshot(s => { if (!s.metadata.hasPendingWrites) applyDocs(s.docs, true); }, () => badge('انقطعت المزامنة')));
-          unsub.push(fs.doc('meta/session').onSnapshot(s => {
-            const e = s.exists ? Number(s.data().epoch) || 0 : 0, cur = localStorage.getItem(SE);
-            if (cur === null) { localStorage.setItem(SE, String(e)); return; }
-            if (e > Number(cur)) auth.signOut();
-          }));
-          window.__cloudPush = () => { clearTimeout(pushT); pushT = setTimeout(push, 700); };
+          let inited = false;
+          unsub.push(fs.collection('arc').onSnapshot(s => {
+            if (!inited) {
+              if (s.empty) { if (s.metadata.fromCache) return; inited = true; if (canWrite && localStorage.getItem(STORAGE_KEY)) push(); }
+              else { inited = true; applyDocs(s.docs, false); }
+              badge(); return;
+            }
+            if (!s.metadata.hasPendingWrites) applyDocs(s.docs, true);
+          }, () => badge('انقطعت المزامنة')));
+          if (canWrite) window.__cloudPush = () => { clearTimeout(pushT); pushT = setTimeout(push, 700); };
           badge();
         } catch (e) { badge('تعذر الاتصال بالسحابة (تحقق من صلاحيات الحساب)'); }
       }
+      function watchSession() {
+        unsub.push(fs.doc('meta/session').onSnapshot(s => {
+          const e = s.exists ? Number(s.data().epoch) || 0 : 0, cur = localStorage.getItem(SE);
+          if (cur === null) { localStorage.setItem(SE, String(e)); return; }
+          if (e > Number(cur)) auth.signOut();
+        }, () => {}));
+      }
       function stopCloud() { unsub.forEach(f => { try { f(); } catch {} }); unsub = []; window.__cloudPush = null; }
       auth.onAuthStateChanged(u => {
-        if (u) { user = u; ov.style.display = 'none'; addUI(); startCloud(); }
-        else {
-          stopCloud(); localStorage.removeItem(SE);
+        if (u) {
+          (async () => {
+            msg('جاري تحميل حسابك...'); const slow = setTimeout(() => msg('الاتصال بطيء، لحظات...'), 8000);
+            const a = window.__whStart ? await window.__whStart(u) : { ok: true, admin: true, costRead: true, costWrite: true };
+            clearTimeout(slow);
+            if (!a.ok) { sessionStorage.setItem('arc_note', a.msg || 'الحساب غير مفعّل.'); auth.signOut(); return; }
+            user = u; ov.style.display = 'none'; addUI(); watchSession();
+            if (a.costRead) startCloud(a.costWrite); else badge();
+            if (window.__whApply) window.__whApply(a);
+          })();
+        } else {
+          stopCloud(); if (window.__whStop) window.__whStop(); localStorage.removeItem(SE);
           if (user) { user = null; try { localStorage.removeItem(STORAGE_KEY); } catch {} location.reload(); return; }
-          user = null; ov.style.display = 'flex'; msg('سجّل الدخول للمتابعة.');
+          user = null; ov.style.display = 'flex';
+          const note = sessionStorage.getItem('arc_note'); sessionStorage.removeItem('arc_note');
+          msg(note || 'سجّل الدخول للمتابعة.', !!note);
         }
       });
     })();
@@ -1980,5 +2036,1005 @@
     renderAll();
     if (navigator.serviceWorker) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   </script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const COST_PAGES = [['catalog', '1. كتالوج المنتجات'], ['bom', '2. سجل الخامات'], ['matcatalog', '3. دليل الأصناف والخامات'], ['materials', '4. الخامات وحركة المخزن'], ['laborlogs', '5. تسجيل ساعات المشاريع'], ['overhead', '6. الأوفرهيد الشهري'], ['install', '7. التركيب والنقل'], ['projects', '8. المشاريع والتكلفة النهائية'], ['workers', '9. الأجور المباشرة والعمال'], ['dashboard', '10. الداشبورد'], ['review', '11. المراجعة والإعدادات'], ['tools', '12. بند العدة']];
+  const WH_PAGES = [['whDash', 'لوحة المخازن'], ['whStock', 'المخازن والأرصدة'], ['whPurch', 'الإضافات / المشتريات'], ['whIssues', 'المسحوبات'], ['whWork', 'مسحوبات الورش للمشاريع'], ['whProj', 'مشاريع المخازن']];
+  const WS_LIST = ['جلد', 'فوم', 'خشب', 'حديد', 'دهان', 'عام'];
+  const FIXED = {
+    whStock: { coll: 'wh_items', cols: [['warehouse', 'المخزن', 'wh'], ['code', 'كود الصنف', 'text'], ['name', 'اسم الصنف', 'text'], ['size', 'المقاس', 'text'], ['color', 'اللون', 'text'], ['date', 'التاريخ', 'date'], ['unit', 'الوحدة', 'text'], ['minQty', 'حد الطلب', 'num']] },
+    whPurch: { coll: 'wh_purchases', cols: [['date', 'التاريخ', 'date'], ['itemCode', 'كود الصنف', 'item'], ['qty', 'الكمية', 'num'], ['target', 'الوجهة', 'target'], ['projectCode', 'المشروع', 'proj']] },
+    whIssues: { coll: 'wh_issues', cols: [['date', 'التاريخ', 'date'], ['itemCode', 'كود الصنف', 'item'], ['qty', 'الكمية', 'num'], ['projectCode', 'صادر للمشروع', 'proj'], ['workshop', 'الورشة', 'wsel']] },
+    whProj: { coll: 'wh_projects', cols: [['code', 'كود المشروع', 'text'], ['name', 'اسم المشروع', 'text'], ['client', 'العميل', 'text'], ['status', 'الحالة', 'status'], ['date', 'التاريخ', 'date']] },
+    whWh: { coll: 'wh_warehouses', cols: [['code', 'كود المخزن', 'text'], ['name', 'اسم المخزن', 'text']] }
+  };
+  const SUGG = {
+    whStock: ['الموقع بالرف', 'المورد الرئيسي', 'الباركود', 'حالة الصنف', 'ملاحظات'],
+    whPurch: ['المورد', 'رقم الفاتورة', 'طريقة الدفع', 'المستلم', 'ملاحظات'],
+    whIssues: ['المستلم', 'الورشة', 'سبب الصرف', 'رقم الإذن', 'ملاحظات'],
+    whProj: ['المسؤول', 'تاريخ التسليم', 'الميزانية', 'ملاحظات']
+  };
+  const NAVSVG = {
+    whDash: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', whStock: '<path d="M3 9l9-6 9 6v11H3zM9 20v-7h6v7"/>',
+    whPurch: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>', whIssues: '<path d="M12 21V9M7 14l5-5 5 5M4 3h16"/>',
+    whWork: '<path d="M14 6l4 4-9 9H5v-4zM12 8l4 4M4 21h16"/>',
+    whProj: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    fin: '<path d="M4 20h16M6 20V9l6-5 6 5v11M10 20v-6h4v6"/>',
+    finAccounts: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 8h6M9 12h6"/>', finJournal: '<path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h3"/>', finTrial: '<path d="M12 4v16M5 8h14M5 8l-2 6h4zM19 8l-2 6h4z"/>', finContacts: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 3-6 6.5-6s6.5 2.4 6.5 6"/>', finSupInv: '<path d="M7 3h10v18l-3-2-2 2-2-2-3 2zM10 8h4M10 12h4"/>', finCusInv: '<path d="M7 3h10v18l-3-2-2 2-2-2-3 2zM10 8h4M10 12h4"/>', finIS: '<path d="M4 20V10M10 20V4M16 20v-7"/>', finBS: '<path d="M3 21h18M5 21V9M19 21V9M12 21V5M3 9l9-5 9 5"/>', finCF: '<path d="M4 12h13M13 7l5 5-5 5"/>',
+    tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
+    cost: '<path d="M12 3v18M16.5 7.5c-.8-1-2.3-1.5-4.5-1.5-2.5 0-4 1-4 2.8 0 4 9 2 9 6.2 0 1.8-1.6 3-4.5 3-2.4 0-4-.7-5-2"/>',
+    wh: '<path d="M3 9l9-6 9 6v11H3zM9 20v-7h6v7"/>',
+    whUsers: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 3-6 6.5-6s6.5 2.4 6.5 6M17 11l2 2 3-3"/>'
+  };
+  const TODAY = () => new Date().toISOString().slice(0, 10);
+  const ACC = { ok: false, admin: false, acl: {}, cols: {}, pages: {}, name: '' };
+  const D = { warehouses: [], items: [], purchases: [], issues: [], projects: [], estimates: [], accounts: [], journal: [], contacts: [], finSet: {}, prices: {}, cols: {}, users: [] };
+  const F = { q: {}, wh: '' };
+  const CH = {};
+  let fb = null, unsubs = [], dirty = false, rt = 0, gateUntil = 0, built = false, curMain = 'cost', deferredInstall = null;
+  const SUBLAST = { cost: 'catalog', wh: 'whDash', fin: 'finAccounts' };
+  const COST_KEYS = COST_PAGES.map(x => x[0]);
+  const ADMIN_UID = 'qJV5mWTZuqQzp9bUhEIHE62Wixp2';   // الأدمن الوحيد (يُفرض أيضاً في firestore.rules)
+  const FIN_PAGES = [['finAccounts', 'دليل الحسابات (التكويد)'], ['finJournal', 'قيود اليومية'], ['finTrial', 'ميزان المراجعة'], ['finContacts', 'جهات الاتصال'], ['finSupInv', 'فواتير الموردين'], ['finCusInv', 'فواتير العملاء'], ['finIS', 'قائمة الدخل'], ['finBS', 'قائمة المركز المالي'], ['finCF', 'قائمة التدفقات النقدية']];
+  const FIN_KEY = 'financial_transactions', FIN_KEYS = FIN_PAGES.map(x => x[0]);
+  const permKey = p => FIN_KEYS.includes(p) ? FIN_KEY : p;
+
+  const pageLvl = p => ACC.admin ? 'edit' : (ACC.acl[permKey(p)] || 'none');
+  const canView = p => pageLvl(p) !== 'none';
+  const canEdit = p => pageLvl(p) === 'edit';
+  const permPage = p => p === 'whWh' ? 'whStock' : p;
+  const colLvl = (p, k) => {
+    if (ACC.admin) return 'edit'; const pp = permPage(p), pl = pageLvl(pp); if (pl === 'none') return 'hide';
+    const c = (ACC.cols[pp] || {})[k]; if (c) return (pl === 'view' && c === 'edit') ? 'view' : c;
+    return pl === 'edit' ? 'edit' : 'view';
+  };
+  const dynCols = p => D.cols[p] || [];
+  const toEmail = u => { u = String(u || '').trim().toLowerCase(); return u.includes('@') ? u : u + '@arc.local'; };
+  const uname = e => String(e || '').replace(/@arc\.local$/, '');
+
+  // ---------- الصلاحيات والبيانات ----------
+  function deriveAcl(pages) {
+    const acl = { costRead: COST_KEYS.some(k => pages[k] && pages[k] !== 'none'), costWrite: COST_KEYS.some(k => pages[k] === 'edit') };
+    ['whDash', 'whStock', 'whPurch', 'whIssues', 'whWork', 'whProj', 'whPrices', FIN_KEY].forEach(k => { acl[k] = pages[k] || 'none'; });
+    return acl;
+  }
+  function accessFromDoc(p) {
+    if (!p || p.active !== true) return { ok: false, msg: 'حسابك غير مفعّل. تواصل مع المدير.' };
+    const perm = p.permissions || {}, pages = perm.pages || p.pages || {};
+    const acl = (p.acl && Object.keys(p.acl).length) ? p.acl : deriveAcl(pages);
+    return { ok: true, pages, cols: perm.cols || p.cols || {}, acl, name: p.name || p.username || uname(p.email || ''), ret: { ok: true, admin: false, costRead: !!acl.costRead, costWrite: !!acl.costWrite, pages } };
+  }
+  let profRef = null, lastCost = { r: false, w: false };
+  async function findProfile(u) {
+    const email = String(u.email || '').toLowerCase();
+    let ref = fb.fs.doc('users/' + u.uid), snap = await ref.get().catch(() => null);
+    if (!snap || !snap.exists) { const r2 = fb.fs.doc('users/' + email), s2 = await r2.get().catch(() => null); if (s2 && s2.exists) { ref = r2; snap = s2; } }
+    return { ref, snap, email };
+  }
+  async function computeAccess(u) {
+    Object.assign(ACC, { ok: false, admin: false, acl: {}, cols: {}, pages: {}, name: uname(String(u.email || '')) });
+    if (u.uid === ADMIN_UID) { ACC.ok = true; ACC.admin = true; ACC.name = 'admin'; return { ok: true, admin: true, costRead: true, costWrite: true }; }
+    const { ref, snap, email } = await findProfile(u);
+    profRef = ref;
+    if (!snap || !snap.exists) { // أول دخول: تسجيل تلقائي كمستخدم عادي بدون صفحات (القواعد تمنع رفع النفس لأدمن)
+      try { await ref.set({ email, username: uname(email), name: '', role: 'user', active: true, pages: {}, createdAt: Date.now() }); } catch (e) {}
+      return { ok: false, msg: 'تم تسجيل حسابك. في انتظار تحديد الصلاحيات من المدير.' };
+    }
+    const a = accessFromDoc(snap.data()); if (!a.ok) return a;
+    Object.assign(ACC, { ok: true, pages: a.pages, cols: a.cols, acl: a.acl, name: a.name }); return a.ret;
+  }
+  const cacheKey = u => 'arc_acc_' + u.uid;
+  const cachePayload = ret => ({ ret, acl: ACC.acl, cols: ACC.cols, pages: ACC.pages, name: ACC.name, refPath: profRef && profRef.path });
+  function watchProfile(u) { // متابعة لحظية لملف المستخدم: أي تعديل من الأدمن يظهر فوراً
+    if (!profRef) return;
+    unsubs.push(profRef.onSnapshot(s => {
+      const a = accessFromDoc(s.exists ? s.data() : null);
+      if (!a.ok) { localStorage.removeItem(cacheKey(u)); sessionStorage.setItem('arc_note', a.msg); fb.auth.signOut(); return; }
+      const before = JSON.stringify([ACC.pages, ACC.acl, ACC.cols]);
+      Object.assign(ACC, { pages: a.pages, cols: a.cols, acl: a.acl, name: a.name });
+      if (before === JSON.stringify([ACC.pages, ACC.acl, ACC.cols])) return;
+      localStorage.setItem(cacheKey(u), JSON.stringify(cachePayload(a.ret)));
+      if (a.ret.costRead !== lastCost.r || a.ret.costWrite !== lastCost.w) { location.reload(); return; }
+      window.__whApply({ ...a.ret, keep: true }); toast('تم تحديث صلاحياتك');
+    }, () => {}));
+  }
+  window.__whStart = async u => {
+    fb = window.__fb; let c = null;
+    if (u.uid !== ADMIN_UID) { try { c = JSON.parse(localStorage.getItem(cacheKey(u))); } catch (e) {} }
+    if (c && c.ret && c.ret.ok && c.refPath) { // دخول فوري بآخر صلاحيات معروفة، والمتابعة اللحظية تصحّحها
+      Object.assign(ACC, { ok: true, admin: false, acl: c.acl || {}, cols: c.cols || {}, pages: c.pages || {}, name: c.name || '' });
+      profRef = fb.fs.doc(c.refPath); lastCost = { r: !!c.ret.costRead, w: !!c.ret.costWrite };
+      startData(); watchProfile(u); return c.ret;
+    }
+    const r = await computeAccess(u);
+    if (r.ok) { startData(); if (!r.admin) { lastCost = { r: !!r.costRead, w: !!r.costWrite }; localStorage.setItem(cacheKey(u), JSON.stringify(cachePayload(r))); watchProfile(u); } }
+    return r;
+  };
+  window.__whStop = () => { stopData(); ACC.ok = false; };
+  function stopData() { unsubs.forEach(f => { try { f(); } catch (e) {} }); unsubs = []; subbed.clear(); }
+  function startData() { stopData(); }   // تحميل كسول: كل مجموعة بتتفتح لما الصفحة اللي محتاجاها تتفتح
+  const subbed = new Set();
+  const anyWh = () => WH_PAGES.some(x => canView(x[0]));
+  const COLL = { warehouses: 'wh_warehouses', items: 'wh_items', projects: 'wh_projects', estimates: 'wh_estimates', purchases: 'wh_purchases', issues: 'wh_issues', accounts: 'accounts', journal: 'journal_entries', contacts: 'contacts' };
+  const NEED = { finAccounts: ['accounts', 'finset'], finJournal: ['accounts', 'journal', 'contacts', 'projects'], finTrial: ['accounts', 'journal'], finContacts: ['contacts', 'journal'], finSupInv: ['contacts', 'journal'], finCusInv: ['contacts', 'journal'], finIS: ['accounts', 'journal', 'finset'], finBS: ['accounts', 'journal', 'finset'], finCF: ['accounts', 'journal', 'finset'], whDash: ['warehouses', 'items', 'projects', 'purchases', 'issues', 'prices', 'cols'], whStock: ['warehouses', 'items', 'purchases', 'issues', 'prices', 'cols'], whPurch: ['items', 'projects', 'purchases', 'prices', 'cols'], whIssues: ['items', 'projects', 'issues', 'cols'], whWork: ['items', 'projects', 'issues', 'purchases', 'prices', 'estimates'], whProj: ['projects', 'items', 'estimates', 'cols'], whUsers: ['users', 'cols'] };
+  function need(keys) {
+    keys.forEach(k => {
+      if (subbed.has(k) || !fb || !ACC.ok) return;
+      const ok = { warehouses: anyWh(), items: anyWh(), projects: anyWh(), estimates: anyWh(), cols: anyWh(), prices: canView('whPrices'), accounts: canView(FIN_KEY), journal: canView(FIN_KEY), contacts: canView(FIN_KEY), finset: canView(FIN_KEY), users: ACC.admin,
+        purchases: canView('whPurch') || canView('whDash') || canView('whWork'), issues: canView('whIssues') || canView('whDash') || canView('whWork') }[k];
+      if (!ok) return; subbed.add(k);
+      if (COLL[k]) unsubs.push(fb.fs.collection(COLL[k]).onSnapshot(s => { D[k] = s.docs.map(d => ({ id: d.id, ...d.data() })); sched(); }, () => {}));
+      else if (k === 'prices') unsubs.push(fb.fs.collection('wh_prices').onSnapshot(s => { D.prices = {}; s.docs.forEach(d => { D.prices[d.id] = Number(d.data().price) || 0; }); sched(); }, () => {}));
+      else if (k === 'cols') unsubs.push(fb.fs.collection('wh_meta').onSnapshot(s => { s.docs.forEach(d => { D.cols[d.id.replace('cols_', '')] = d.data().cols || []; }); sched(); }, () => {}));
+      else if (k === 'finset') unsubs.push(fb.fs.collection('fin_settings').onSnapshot(s => { D.finSet = {}; s.docs.forEach(d => { D.finSet[d.id] = d.data(); }); sched(); }, () => {}));
+      else if (k === 'users') unsubs.push(fb.fs.collection('users').onSnapshot(s => { D.users = s.docs.map(d => ({ id: d.id, ...d.data() })); sched(); }, () => {}));
+    });
+  }
+  function sched() {
+    clearTimeout(rt);
+    rt = setTimeout(() => {
+      const ae = document.activeElement;
+      if (ae && /INPUT|SELECT|TEXTAREA/.test(ae.tagName) && ae.closest('[id^="tab-wh"],[id^="tab-fin"]')) { dirty = true; return; }
+      render();
+    }, 120);
+  }
+  document.addEventListener('focusout', () => setTimeout(() => {
+    if (!dirty) return; const ae = document.activeElement;
+    if (!(ae && /INPUT|SELECT|TEXTAREA/.test(ae.tagName))) { dirty = false; render(); }
+  }, 300));
+  // زرار التثبيت (PWA)
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
+  window.addEventListener('appinstalled', () => { deferredInstall = null; toast('تم تثبيت التطبيق ✔'); const b = $('btnInstall'); if (b) b.style.display = 'none'; });
+  const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  async function installApp() {
+    if (isStandalone()) { toast('التطبيق مثبّت بالفعل ✔'); return; }
+    if (deferredInstall) { const p = deferredInstall; deferredInstall = null; p.prompt(); try { await p.userChoice; } catch (e) {} return; }
+    const ua = navigator.userAgent, ios = /iphone|ipad|ipod/i.test(ua), inApp = /FBAN|FBAV|Instagram|WhatsApp|Line\//i.test(ua);
+    const steps = inApp ? 'أنت فاتح الرابط من داخل تطبيق (واتساب/فيسبوك). افتحه من متصفح الموبايل (Chrome أو Safari) الأول.'
+      : ios ? 'في Safari: اضغط زرار المشاركة (المربع والسهم) ← «Add to Home Screen» ← Add.'
+      : /android/i.test(ua) ? 'في Chrome: القايمة ⋮ ← «Install app» أو «Add to Home screen».'
+      : /firefox/i.test(ua) ? 'Firefox على الكمبيوتر لا يدعم تثبيت التطبيقات. افتح الرابط في Chrome أو Edge.'
+      : 'في Chrome أو Edge: اضغط أيقونة التثبيت في آخر شريط العنوان، أو القايمة ⋮ ← «Install» / «Apps» ← «Install this site as an app».';
+    const m = modal('<h2 style="font-weight:800;margin:0 0 6px">⬇️ تثبيت التطبيق</h2><p style="font-size:.85rem;margin:0 0 10px">المتصفح ما عرضش نافذة التثبيت التلقائية (ممكن يكون التطبيق مثبّت أو المتصفح مش بيدعمها). اعمل التالي:</p><p style="font-weight:700;margin:0 0 12px">' + steps + '</p><button class="ab g" id="inClose">إغلاق</button>');
+    m.querySelector('#inClose').onclick = () => m.close();
+  }
+
+  // ---------- واجهة التنقل (مجموعتين: كوست برودكشن + المخازن) ----------
+  const nicoHTML = k => '<span class="nico"><svg viewBox="0 0 24 24">' + NAVSVG[k] + '</svg></span>';
+  const groupOf = k => COST_KEYS.includes(k) ? 'cost' : (FIN_KEYS.includes(k) ? 'fin' : 'wh');
+  function mkBtn(k, label) {
+    const b = document.createElement('button'); b.dataset.tab = k;
+    b.className = 'tab-btn subtab whitespace-nowrap text-right px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border border-transparent hover:border-brand-500 transition';
+    b.innerHTML = nicoHTML(k) + '<span>' + label + '</span>';
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(x => x.classList.remove('active'));
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.add('hidden'));
+      b.classList.add('active'); $('tab-' + k).classList.remove('hidden'); render();
+    });
+    return b;
+  }
+  const mainBtn = m => document.querySelector('.main-btn[data-main="' + m + '"]');
+  function showMain(m) {
+    curMain = m;
+    document.querySelectorAll('.main-btn').forEach(b => b.classList.toggle('active', b.dataset.main === m));
+    $('sub-cost').classList.toggle('hidden', m !== 'cost'); $('sub-wh').classList.toggle('hidden', m !== 'wh'); $('sub-fin').classList.toggle('hidden', m !== 'fin');
+    $('subbar').style.display = m === 'users' ? 'none' : '';
+    if (m === 'users') {
+      document.querySelectorAll('.tab-btn').forEach(x => x.classList.remove('active'));
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.add('hidden'));
+      $('tab-whUsers').classList.remove('hidden'); render(); return;
+    }
+    const list = [...document.querySelectorAll('#sub-' + m + ' .tab-btn')].filter(b => b.style.display !== 'none');
+    const t = list.find(b => b.dataset.tab === SUBLAST[m]) || list[0]; if (t) t.click();
+  }
+  function allowedTab(k) {
+    if (k === 'whUsers') return ACC.admin;
+    if (WH_PAGES.some(x => x[0] === k)) return canView(k);
+    if (FIN_KEYS.includes(k)) return canView(FIN_KEY);
+    if (COST_KEYS.includes(k)) return ACC.admin || ((ACC.pages || {})[k] || 'none') !== 'none';
+    return true;
+  }
+  function guardPanes() { // حماية الوصول المباشر: أي صفحة غير مسموحة تتقفل لو اتفتحت بأي طريقة
+    const mo = new MutationObserver(() => {
+      if (!ACC.ok) return;
+      const bad = [...document.querySelectorAll('.tab-pane')].find(p => !p.classList.contains('hidden') && !allowedTab(p.id.replace('tab-', '')));
+      if (bad) { bad.classList.add('hidden'); const f = [...document.querySelectorAll('.tab-btn')].find(b => b.style.display !== 'none' && allowedTab(b.dataset.tab)); if (f) f.click(); }
+    });
+    document.querySelectorAll('.tab-pane').forEach(p => mo.observe(p, { attributes: true, attributeFilter: ['class'] }));
+  }
+  function build() {
+    if (built) return; built = true;
+    const nav = document.querySelector('.tab-btn').parentElement, host = $('tab-catalog').parentElement;
+    const st = document.createElement('style');
+    st.textContent = '.main-btn{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;font-weight:700;font-size:.9rem;white-space:nowrap;border:1px solid transparent;transition:all .2s;color:inherit}.main-btn:hover{border-color:var(--pr);box-shadow:0 0 14px rgba(224,149,79,.35)}.main-btn.active{background-color:var(--pr);color:#fff;border-color:var(--pr)}.main-btn.active .nico{background:rgba(255,255,255,.25);color:#fff}#subbar .tab-btn{padding:6px 10px}.stk1,.stk2{position:sticky;background:var(--card);z-index:2}.stk1{right:0;min-width:90px;max-width:90px}.stk2{right:90px;min-width:150px;max-width:150px;box-shadow:-2px 0 0 var(--bd)}thead .stk1,thead .stk2{z-index:3;background:var(--bg)}';
+    document.head.appendChild(st);
+    const bar = document.createElement('div'); bar.id = 'subbar'; bar.className = 'surface rounded-2xl p-2';
+    bar.innerHTML = '<div id="sub-cost" class="flex flex-wrap gap-1.5"></div><div id="sub-wh" class="flex flex-wrap gap-1.5 hidden"></div><div id="sub-fin" class="flex flex-wrap gap-1.5 hidden"></div>';
+    host.insertBefore(bar, host.firstChild);
+    COST_PAGES.forEach(([k, l]) => { let b = document.querySelector('.tab-btn[data-tab="' + k + '"]'); if (!b) b = mkBtn(k, l.replace(/^\d+\.\s*/, '12. ')); b.classList.add('subtab'); $('sub-cost').appendChild(b); });
+    WH_PAGES.forEach(([k, l]) => { $('sub-wh').appendChild(mkBtn(k, l)); const s = document.createElement('section'); s.id = 'tab-' + k; s.className = 'tab-pane hidden space-y-4'; host.appendChild(s); });
+    FIN_PAGES.forEach(([k, l]) => { $('sub-fin').appendChild(mkBtn(k, l)); const s = document.createElement('section'); s.id = 'tab-' + k; s.className = 'tab-pane hidden space-y-4'; host.appendChild(s); });
+    const su = document.createElement('section'); su.id = 'tab-whUsers'; su.className = 'tab-pane hidden space-y-4'; host.appendChild(su);
+    [['cost', 'كوست برودكشن', 'cost'], ['wh', 'المخازن', 'wh'], ['fin', 'الحسابات المالية والمعاملات', 'fin'], ['users', 'إدارة المستخدمين', 'whUsers']].forEach(([m, l, ic]) => {
+      const b = document.createElement('button'); b.className = 'main-btn'; b.dataset.main = m; b.innerHTML = nicoHTML(ic) + '<span>' + l + '</span>';
+      b.addEventListener('click', () => showMain(m)); nav.appendChild(b);
+    });
+    bar.addEventListener('click', e => { const b = e.target.closest('.tab-btn'); if (b) SUBLAST[groupOf(b.dataset.tab)] = b.dataset.tab; });
+    ['dl-wh-items', 'dl-wh-proj'].forEach(id => { const d = document.createElement('datalist'); d.id = id; document.body.appendChild(d); });
+    guardPanes();
+  }
+  window.__whApply = a => {
+    build(); ACC.pages = a.pages || ACC.pages || {};
+    COST_PAGES.forEach(([k]) => {
+      const b = document.querySelector('.tab-btn[data-tab="' + k + '"]'), pane = $('tab-' + k);
+      const lv = ACC.admin ? 'edit' : (ACC.pages[k] || 'none');
+      if (b) b.style.display = lv === 'none' ? 'none' : '';
+      if (pane) pane.inert = (lv === 'view');
+    });
+    WH_PAGES.forEach(([k]) => { document.querySelector('#sub-wh .tab-btn[data-tab="' + k + '"]').style.display = canView(k) ? '' : 'none'; });
+    FIN_PAGES.forEach(([k]) => { document.querySelector('#sub-fin .tab-btn[data-tab="' + k + '"]').style.display = canView(FIN_KEY) ? '' : 'none'; });
+    const vis = g => [...document.querySelectorAll('#sub-' + g + ' .tab-btn')].some(b => b.style.display !== 'none');
+    mainBtn('cost').style.display = vis('cost') ? '' : 'none'; mainBtn('wh').style.display = vis('wh') ? '' : 'none'; mainBtn('fin').style.display = vis('fin') ? '' : 'none'; mainBtn('users').style.display = ACC.admin ? '' : 'none';
+    const lo = $('btnLogoutAll'); if (lo) lo.style.display = ACC.admin ? '' : 'none';
+    const box = document.querySelector('header .no-print');
+    if (box && !$('btnInstall')) { box.insertAdjacentHTML('afterbegin', '<button id="btnInstall" class="px-3 py-1.5 rounded-lg text-xs font-semibold surface hover:border-brand-500 transition">⬇️ داونلود</button>'); $('btnInstall').onclick = installApp; }
+    if ($('btnInstall')) $('btnInstall').style.display = isStandalone() ? 'none' : '';
+    if (box && !$('roleBadge')) box.insertAdjacentHTML('afterbegin', '<span id="roleBadge" class="text-[11px] px-2 py-1 rounded-lg surface"></span>');
+    if ($('roleBadge')) $('roleBadge').textContent = ACC.admin ? '👑 مدير' : '👤 ' + ACC.name;
+    const keep = a.keep && mainBtn(curMain) && mainBtn(curMain).style.display !== 'none';
+    const first = ['cost', 'wh', 'fin', 'users'].find(m => mainBtn(m).style.display !== 'none'); if (!keep && first) showMain(first);
+    render();
+  };
+
+  // ---------- أدوات ----------
+  const sel = (attrs, opts, val, blank) => `<select class="input-ui" ${attrs}>${blank ? '<option value=""></option>' : ''}${[...opts, ...(val && !opts.some(o => String(o[0]) === String(val)) ? [[val, val]] : [])].map(o => `<option value="${esc(o[0])}" ${String(o[0]) === String(val) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
+  function modal(inner, wide) {
+    const o = document.createElement('div'); o.className = 'aov'; o.style.cssText = 'background:rgba(0,0,0,.5);z-index:10000;overflow:auto;align-items:flex-start';
+    o.innerHTML = '<div class="acard" style="max-width:' + (wide ? '900px' : '420px') + ';margin:24px auto">' + inner + '</div>';
+    document.body.appendChild(o); o.close = () => o.remove(); return o;
+  }
+  function colsOf(p) {
+    const f = FIXED[p].cols.map(([k, l, t]) => ({ k, l, t, dyn: false }));
+    const d = dynCols(p).map(c => ({ k: c.key, l: c.label, t: c.type || 'text', dyn: true }));
+    const all = [...f, ...d].filter(c => colLvl(p, c.k) !== 'hide');
+    if (p === 'whPurch' && canView('whPrices')) all.push({ k: '__price', l: 'سعر الوحدة', t: 'num', dyn: false, price: true });
+    return all;
+  }
+  function itemMap() { const m = {}; D.items.forEach(i => { m[String(i.code)] = i; }); return m; }
+  function ledger() {
+    const bal = {}, sq = {}, sv = {}, alloc = {};
+    D.purchases.forEach(r => {
+      const c = String(r.itemCode), q = num(r.qty); bal[c] = (bal[c] || 0) + q;
+      const pr = D.prices[r.id]; if (pr > 0) { sq[c] = (sq[c] || 0) + q; sv[c] = (sv[c] || 0) + q * pr; }
+      if (r.target === 'project' && r.projectCode) { const k = r.projectCode; (alloc[k] = alloc[k] || {})[c] = ((alloc[k] || {})[c] || 0) + q; }
+    });
+    D.issues.forEach(r => {
+      const c = String(r.itemCode), q = num(r.qty); bal[c] = (bal[c] || 0) - q;
+      if (r.projectCode && alloc[r.projectCode] && alloc[r.projectCode][c] !== undefined) alloc[r.projectCode][c] -= q;
+    });
+    const avg = c => sq[c] ? sv[c] / sq[c] : 0;
+    return { bal, avg, alloc };
+  }
+  function display(c, v) {
+    if (c.t === 'wh') { const w = D.warehouses.find(x => String(x.code) === String(v)); return w ? w.code + ' - ' + w.name : v; }
+    if (c.t === 'target') return v === 'project' ? 'تبع مشروع' : 'ستوك للمخزن';
+    if (c.t === 'num' && v !== '') return Number(v).toLocaleString('en-US', { maximumFractionDigits: 3 });
+    return v;
+  }
+  function cell(p, r, c) {
+    const val = c.price ? (D.prices[r.id] ?? '') : (c.dyn ? ((r.extra || {})[c.k] ?? '') : (r[c.k] ?? ''));
+    const ro = c.price ? !canEdit('whPrices') : colLvl(p, c.k) !== 'edit';
+    if (ro) return '<span>' + esc(display(c, val)) + '</span>';
+    const a = `data-p="${p}" data-id="${esc(r.id)}" data-k="${esc(c.k)}" data-dyn="${c.dyn ? 1 : 0}" onchange="WHX.save(this)"`;
+    if (c.t === 'num') return `<input type="number" step="any" class="input-ui w-24" value="${esc(val)}" ${a}/>`;
+    if (c.t === 'date') return `<input type="date" class="input-ui" value="${esc(val)}" ${a}/>`;
+    if (c.t === 'wh') return sel(a, D.warehouses.map(w => [w.code, w.code + ' - ' + w.name]), val, true);
+    if (c.t === 'target') return sel(a, [['stock', 'ستوك للمخزن'], ['project', 'تبع مشروع']], val);
+    if (c.t === 'status') return sel(a, ['جاري', 'منتهي', 'متوقف'].map(x => [x, x]), val);
+    if (c.t === 'wsel') return sel(a, WS_LIST.map(x => [x, x]), val, true);
+    if (c.t === 'item') return `<input list="dl-wh-items" class="input-ui w-28" value="${esc(val)}" ${a}/>`;
+    if (c.t === 'proj') return `<input list="dl-wh-proj" class="input-ui w-28" value="${esc(val)}" ${a}/>`;
+    return `<input class="input-ui min-w-[110px]" value="${esc(val)}" ${a}/>`;
+  }
+  function table(p, rows, calc, opts) {
+    opts = opts || {}; const cs = colsOf(p), ed = canEdit(permPage(p));
+    const th = cs.map(c => '<th>' + esc(c.l) + '</th>').join('') + (calc || []).map(c => '<th>' + c.l + '</th>').join('') + (ed ? '<th></th>' : '');
+    const body = rows.map(r => '<tr>' + cs.map(c => '<td>' + cell(p, r, c) + '</td>').join('') + (calc || []).map(c => '<td>' + c.fn(r) + '</td>').join('') + (ed ? `<td><button class="text-red-500 font-bold" onclick="WHX.del('${p}','${esc(r.id)}')">✕</button></td>` : '') + '</tr>').join('');
+    return `<div class="overflow-x-auto"><table class="data-table min-w-[700px]"><thead><tr>${th}</tr></thead><tbody>${body || '<tr><td colspan="20" style="text-align:center;opacity:.6">لا توجد بيانات</td></tr>'}</tbody></table></div>`;
+  }
+  function toolbar(p, title, extra) {
+    const ed = canEdit(permPage(p));
+    return `<div class="flex flex-wrap items-center gap-2 mb-3"><h2 class="font-extrabold text-sm sm:text-base ml-auto">${title}</h2>
+      <input class="input-ui w-44" placeholder="بحث..." value="${esc(F.q[p] || '')}" onchange="WHX.q('${p}',this.value)"/>${extra || ''}
+      ${ed ? `<button class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white" onclick="WHX.add('${p}')">+ إضافة</button>` : ''}
+      ${ACC.admin ? `<button class="px-3 py-1.5 rounded-lg text-xs font-bold surface hover:border-brand-500" onclick="WHX.colsMgr('${p}')">⚙️ أعمدة مخصصة</button>` : ''}</div>`;
+  }
+  const filt = (p, rows) => { const q = (F.q[p] || '').trim().toLowerCase(); return q ? rows.filter(r => JSON.stringify(r).toLowerCase().includes(q)) : rows; };
+  const byDate = rows => [...rows].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.createdAt || 0) - (a.createdAt || 0));
+
+  // ---------- الصفحات ----------
+  function rStock(el) {
+    const L = ledger(), im = itemMap(), pv = canView('whPrices'), ed = canEdit('whStock');
+    const whT = `<div class="surface rounded-2xl p-4"><div class="flex items-center gap-2 mb-2"><h2 class="font-extrabold text-sm ml-auto">🏬 المخازن (الكود والاسم)</h2>${ed ? '<button class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white" onclick="WHX.add(\'whWh\')">+ مخزن</button>' : ''}</div>${table('whWh', [...D.warehouses].sort((a, b) => String(a.code).localeCompare(String(b.code))))}</div>`;
+    let rows = filt('whStock', D.items); if (F.wh) rows = rows.filter(r => r.warehouse === F.wh);
+    rows = [...rows].sort((a, b) => String(a.warehouse).localeCompare(String(b.warehouse)) || String(a.code).localeCompare(String(b.code)));
+    const calc = [{ l: 'الرصيد', fn: r => { const b = L.bal[String(r.code)] || 0, low = num(r.minQty) > 0 && b <= num(r.minQty) || b < 0; return `<b style="color:${low ? '#dc2626' : '#16a34a'}">${fmt(b)}</b>`; } }];
+    if (pv) calc.push({ l: 'قيمة الرصيد', fn: r => fmt(Math.max(0, L.bal[String(r.code)] || 0) * L.avg(String(r.code))) });
+    const whSel = `<select class="input-ui w-40" onchange="WHX.fwh(this.value)"><option value="">كل المخازن</option>${D.warehouses.map(w => `<option value="${esc(w.code)}" ${F.wh === w.code ? 'selected' : ''}>${esc(w.code + ' - ' + w.name)}</option>`).join('')}</select>`;
+    el.innerHTML = whT + `<div class="surface rounded-2xl p-4">${toolbar('whStock', '📦 الأصناف والأرصدة', whSel)}${table('whStock', rows, calc)}<p class="text-[11px] opacity-60 mt-2">الرصيد = المشتريات − المسحوبات (بكود الصنف). ${pv ? 'القيمة = الرصيد × متوسط سعر الشراء.' : ''}</p></div>`;
+  }
+  function rMoves(el, p, title) {
+    const im = itemMap(), rows = byDate(filt(p, p === 'whPurch' ? D.purchases : D.issues));
+    const calc = [{ l: 'اسم الصنف', fn: r => { const i = im[String(r.itemCode)]; return i ? esc(i.name) + ' <small class="opacity-60">' + esc([i.size, i.color].filter(Boolean).join(' / ')) + '</small>' : '<span style="color:#dc2626">كود غير مسجل</span>'; } }];
+    const note = p === 'whPurch' ? 'الإضافة تُسجَّل تلقائياً في رصيد الصنف. «الوجهة»: ستوك للمخزن أو تبع مشروع معين.' : 'المسحوبات تخصم من رصيد الصنف تلقائياً بكود الصنف، ولا تعرض أي أسعار.';
+    el.innerHTML = `<div class="surface rounded-2xl p-4">${toolbar(p, title)}${table(p, rows, calc)}<p class="text-[11px] opacity-60 mt-2">${note}</p></div>`;
+  }
+  function rProj(el) {
+    const cnt = {}; D.estimates.forEach(e => { cnt[e.projectCode] = (cnt[e.projectCode] || 0) + 1; });
+    const calc = [{ l: 'الكميات المقدرة', fn: r => `<button class="text-brand-600 font-bold whitespace-nowrap" onclick="WHX.est('${esc(r.code)}')">${cnt[r.code] || 0} بند ✏️</button>` }];
+    el.innerHTML = `<div class="surface rounded-2xl p-4">${toolbar('whProj', '🗂️ مشاريع المخازن (منفصلة عن مشاريع التكلفة)')}${table('whProj', filt('whProj', [...D.projects].sort((a, b) => String(a.code).localeCompare(String(b.code)))), calc)}<p class="text-[11px] opacity-60 mt-2">اضغط «الكميات المقدرة» لتحديد كمية كل خامة متوقعة للمشروع. بتظهر المقارنة في «مسحوبات الورش للمشاريع».</p></div>`;
+  }
+  // ---------- مسحوبات الورش للمشاريع ----------
+  function rWork(el) {
+    const L = ledger(), im = itemMap(), pv = canView('whPrices'), pf = F.wp || '';
+    const pm = {}; D.projects.forEach(p => { pm[p.code] = p; });
+    const est = {}; D.estimates.forEach(e => { const k = e.projectCode + '|' + e.itemCode; est[k] = (est[k] || 0) + num(e.qty); });
+    const iss = D.issues.filter(r => r.projectCode && (!pf || r.projectCode === pf)).sort((a, b) => String(a.projectCode).localeCompare(String(b.projectCode)) || String(a.date || '').localeCompare(String(b.date || '')) || (a.createdAt || 0) - (b.createdAt || 0));
+    const cum = {}, rows = [];
+    iss.forEach(r => {
+      const k = r.projectCode + '|' + r.itemCode; cum[k] = (cum[k] || 0) + num(r.qty);
+      const e = est[k] || 0, c = String(r.itemCode), avg = L.avg(c);
+      rows.push({ p: r.projectCode, c, r, q: num(r.qty), e, cum: cum[k], avg, over: e > 0 ? Math.max(0, cum[k] - e) : 0, none: false });
+    });
+    Object.keys(est).forEach(k => { const [p, c] = k.split('|'); if ((!pf || p === pf) && !(k in cum)) rows.push({ p, c, r: {}, q: 0, e: est[k], cum: 0, avg: L.avg(c), over: 0, none: true }); });
+    rows.sort((a, b) => String(a.p).localeCompare(String(b.p)) || (a.none - b.none));
+    const sum = {};
+    Object.keys(cum).forEach(k => { const [p, c] = k.split('|'); if (pf && p !== pf) return; const s = sum[p] = sum[p] || { val: 0, over: 0, n: 0, bad: 0 }, e = est[k] || 0, avg = L.avg(c); s.val += cum[k] * avg; s.n++; if (e > 0 && cum[k] > e) { s.over += (cum[k] - e) * avg; s.bad++; } });
+    const money = v => pv ? fmt(v) : '—';
+    const stat = x => x.none ? '<span class="opacity-60">لم يُسحب بعد</span>' : (x.e === 0 ? '<b style="color:#d97706">بدون تقدير</b>' : (x.cum > x.e ? '<b style="color:#dc2626">⚠️ تجاوز</b>' : '<b style="color:#16a34a">ضمن التقدير</b>'));
+    const body = rows.map(x => { const it = im[x.c] || {}, p = pm[x.p] || {}, red = !x.none && x.e > 0 && x.cum > x.e, st = red ? ' style="background:rgba(220,38,38,.12);color:#b91c1c;font-weight:700"' : '';
+      return `<tr${st}><td class="stk1">${esc(x.p)}</td><td class="stk2">${esc(p.name || '—')}</td><td>${esc(x.r.workshop || '')}</td><td>${esc(x.c)}</td><td>${esc(it.name || '—')}</td><td>${x.none ? '—' : fmt(x.q)}</td><td>${esc(it.unit || '')}</td><td>${esc(it.color || '')}</td><td>${x.e ? fmt(x.e) : '—'}</td><td>${x.e ? fmt(x.e - x.cum) : '—'}</td><td>${fmt(x.cum)}</td><td>${money(x.cum * x.avg)}</td><td>${stat(x)}</td><td>${x.over ? fmt(x.over) : '—'}</td><td>${x.over ? money(x.over * x.avg) : '—'}</td></tr>`; }).join('');
+    const sumRows = Object.keys(sum).sort().map(p => { const s = sum[p]; return `<tr><td>${esc(p)}</td><td>${esc((pm[p] || {}).name || '—')}</td><td>${s.n}</td><td>${money(s.val)}</td><td style="color:${s.bad ? '#dc2626' : '#16a34a'};font-weight:700">${s.bad} بند</td><td style="color:${s.over ? '#dc2626' : 'inherit'};font-weight:700">${money(s.over)}</td></tr>`; }).join('');
+    el.innerHTML = `<div class="surface rounded-2xl p-4"><div class="flex flex-wrap items-center gap-2 mb-3"><h2 class="font-extrabold text-sm sm:text-base ml-auto">🛠️ مسحوبات الورش للمشاريع</h2>
+      <select class="input-ui w-52" onchange="WHX.wp(this.value)"><option value="">كل المشاريع</option>${D.projects.map(p => `<option value="${esc(p.code)}" ${pf === p.code ? 'selected' : ''}>${esc(p.code + ' - ' + p.name)}</option>`).join('')}</select></div>
+      <div class="overflow-x-auto mb-4"><table class="data-table"><thead><tr><th>كود المشروع</th><th>اسم المشروع</th><th>عدد الخامات المسحوبة</th><th>إجمالي المسحوبات (قيمة)</th><th>بنود متجاوزة</th><th>قيمة الزيادة</th></tr></thead><tbody>${sumRows || '<tr><td colspan="6" style="text-align:center;opacity:.6">لا توجد مسحوبات لمشاريع بعد</td></tr>'}</tbody></table></div>
+      <div class="overflow-x-auto"><table class="data-table min-w-[1200px]"><thead><tr><th class="stk1">كود المشروع</th><th class="stk2">اسم المشروع</th><th>الورشة</th><th>كود الخامة</th><th>اسم الخامة</th><th>الكمية المنصرفة</th><th>الوحدة</th><th>اللون</th><th>الكمية المقدرة</th><th>المتبقي</th><th>إجمالي المسحوب (كمية)</th><th>قيمة إجمالي المسحوب</th><th>الحالة</th><th>مقدار الزيادة</th><th>قيمة الزيادة</th></tr></thead><tbody>${body || '<tr><td colspan="15" style="text-align:center;opacity:.6">لا توجد بيانات</td></tr>'}</tbody></table></div>
+      <p class="text-[11px] opacity-60 mt-2">الصفوف الحمراء = إجمالي المسحوب تجاوز الكمية المقدرة للمشروع. القيم = الكمية × متوسط سعر الشراء${pv ? '' : ' (تظهر لمن لديه صلاحية الأسعار)'}. الكمية المقدرة بتتحدد من «مشاريع المخازن».</p></div>`;
+  }
+  function estEditor(code) {
+    need(['items', 'estimates']);
+    const m = modal('<div id="esBody"></div><button class="ab g" id="esClose">إغلاق</button>', true);
+    const draw = () => {
+      const ed = canEdit('whProj'), im = itemMap(), rows = D.estimates.filter(e => e.projectCode === code);
+      m.querySelector('#esBody').innerHTML = `<h2 style="font-weight:800;margin:0 0 8px">📐 الكميات المقدرة: ${esc(code)}</h2><div class="overflow-x-auto"><table class="data-table"><thead><tr><th>كود الخامة</th><th>اسم الخامة</th><th>الوحدة</th><th>الكمية المقدرة</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${rows.map(e => { const it = im[String(e.itemCode)] || {}; return `<tr><td>${ed ? `<input list="dl-wh-items" class="input-ui w-28" value="${esc(e.itemCode)}" onchange="WHX.estSave('${esc(e.id)}','itemCode',this.value)"/>` : esc(e.itemCode)}</td><td>${esc(it.name || '—')}</td><td>${esc(it.unit || '')}</td><td>${ed ? `<input type="number" step="any" class="input-ui w-24" value="${esc(e.qty)}" onchange="WHX.estSave('${esc(e.id)}','qty',this.value)"/>` : fmt(e.qty)}</td>${ed ? `<td><button class="text-red-500 font-bold" onclick="WHX.estDel('${esc(e.id)}')">✕</button></td>` : ''}</tr>`; }).join('') || '<tr><td colspan="5" style="text-align:center;opacity:.6">لا توجد كميات مقدرة بعد</td></tr>'}</tbody></table></div>${ed ? `<button class="ab" style="margin-top:10px" onclick="WHX.estAdd('${esc(code)}')">+ إضافة خامة</button>` : ''}`;
+    };
+    window.__estRedraw = draw; draw();
+    m.querySelector('#esClose').onclick = () => { m.close(); window.__estRedraw = null; };
+  }
+  function mk(id, cfg) { const e = $(id); if (!e || typeof Chart === 'undefined') return; if (CH[id]) CH[id].destroy(); CH[id] = new Chart(e, cfg); }
+  function rDash(el) {
+    const L = ledger(), pv = canView('whPrices'), mon = TODAY().slice(0, 7);
+    const sumQ = (rows, m) => rows.filter(r => !m || String(r.date || '').startsWith(m)).reduce((a, r) => a + num(r.qty), 0);
+    let totalVal = 0; const valBy = {}, whVal = {};
+    D.items.forEach(i => { const c = String(i.code), b = Math.max(0, L.bal[c] || 0), v = pv ? b * L.avg(c) : b; totalVal += v; whVal[i.warehouse || '—'] = (whVal[i.warehouse || '—'] || 0) + v; });
+    let projAlloc = 0; const pj = {};
+    Object.keys(L.alloc).forEach(p => Object.keys(L.alloc[p]).forEach(c => { const q = Math.max(0, L.alloc[p][c]); if (!q) return; const v = pv ? q * L.avg(c) : q; pj[p] = (pj[p] || 0) + v; projAlloc += v; }));
+    const stockPart = Math.max(0, totalVal - projAlloc);
+    const short = D.items.filter(i => { const b = L.bal[String(i.code)] || 0; return b < 0 || (num(i.minQty) > 0 && b <= num(i.minQty)); });
+    const K = (a, v, c) => `<div class="surface rounded-2xl p-3"><div class="text-[11px] opacity-70">${a}</div><div class="text-lg sm:text-xl font-extrabold" ${c ? `style="color:${c}"` : ''}>${v}</div></div>`;
+    el.innerHTML = `<div class="grid grid-cols-2 lg:grid-cols-5 gap-3">${K('عدد الأصناف', D.items.length)}${K('عدد المخازن', D.warehouses.length)}${pv ? K('قيمة المخزون', fmt(totalVal) + ' ج', '#c8732e') : K('إجمالي الأرصدة (كمية)', fmt(totalVal), '#c8732e')}${K('المضاف هذا الشهر (كمية)', fmt(sumQ(D.purchases, mon)), '#16a34a')}${K('المسحوب هذا الشهر (كمية)', fmt(sumQ(D.issues, mon)), '#dc2626')}</div>
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+        <div class="surface rounded-2xl p-4 lg:col-span-2"><h3 class="text-xs font-bold mb-2">حركة الإضافات والمسحوبات (آخر 6 شهور)</h3><div style="height:260px"><canvas id="whc1"></canvas></div></div>
+        <div class="surface rounded-2xl p-4"><h3 class="text-xs font-bold mb-2">توزيع الاستوك مقابل المشاريع ${pv ? '(بالقيمة)' : '(بالكمية)'}</h3><div style="height:260px"><canvas id="whc2"></canvas></div></div>
+        <div class="surface rounded-2xl p-4 lg:col-span-3"><h3 class="text-xs font-bold mb-2">${pv ? 'قيمة' : 'أرصدة'} كل مخزن</h3><div style="height:220px"><canvas id="whc3"></canvas></div></div></div>
+      <div class="surface rounded-2xl p-4"><h3 class="text-xs font-bold mb-2">⚠️ تنبيهات النواقص (${short.length})</h3><div class="overflow-x-auto"><table class="data-table"><thead><tr><th>المخزن</th><th>الكود</th><th>الصنف</th><th>الرصيد</th><th>حد الطلب</th></tr></thead><tbody>${short.map(i => `<tr><td>${esc(i.warehouse)}</td><td>${esc(i.code)}</td><td>${esc(i.name)}</td><td style="color:#dc2626;font-weight:700">${fmt(L.bal[String(i.code)] || 0)}</td><td>${fmt(i.minQty)}</td></tr>`).join('') || '<tr><td colspan="5" style="text-align:center;opacity:.6">لا توجد نواقص ✔</td></tr>'}</tbody></table></div></div>`;
+    const ms = []; for (let i = 5; i >= 0; i--) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); ms.push(d.toISOString().slice(0, 7)); }
+    const cs = getComputedStyle(document.documentElement), tx = cs.getPropertyValue('--tx').trim() || '#333';
+    if (typeof Chart !== 'undefined') { Chart.defaults.color = tx; Chart.defaults.font.family = 'Cairo, Tahoma, sans-serif'; }
+    const o = { responsive: true, maintainAspectRatio: false };
+    mk('whc1', { type: 'bar', data: { labels: ms, datasets: [{ label: 'إضافات', data: ms.map(m => sumQ(D.purchases, m)), backgroundColor: '#16a34a' }, { label: 'مسحوبات', data: ms.map(m => sumQ(D.issues, m)), backgroundColor: '#dc2626' }] }, options: o });
+    const pk = Object.keys(pj).sort((a, b) => pj[b] - pj[a]).slice(0, 6);
+    mk('whc2', { type: 'doughnut', data: { labels: ['ستوك المخزن', ...pk.map(k => 'مشروع ' + k)], datasets: [{ data: [stockPart, ...pk.map(k => pj[k])].map(v => Math.round(v)), backgroundColor: ['#c8732e', '#3b82f6', '#6c63ff', '#2ec4b6', '#ffb703', '#ff5d73', '#94a3b8'], borderWidth: 0 }] }, options: o });
+    const wk = Object.keys(whVal);
+    mk('whc3', { type: 'bar', data: { labels: wk, datasets: [{ label: pv ? 'القيمة' : 'الكمية', data: wk.map(k => Math.round(whVal[k])), backgroundColor: '#c8732e' }] }, options: Object.assign({ plugins: { legend: { display: false } } }, o) });
+  }
+
+  // ---------- إدارة المستخدمين ----------
+  const lvOpts = [['none', 'بدون'], ['view', 'رؤية'], ['edit', 'رؤية + كتابة']];
+  const clOpts = [['hide', 'مخفي'], ['view', 'رؤية'], ['edit', 'رؤية + كتابة']];
+  const ALL_PAGE_KEYS = [...COST_PAGES, ...WH_PAGES, ['whPrices', 'الأسعار وقيمة المخزون'], [FIN_KEY, 'الحسابات المالية والمعاملات']];
+  function deriveWf(pg, cl) {
+    const wf = {};
+    ['whStock', 'whPurch', 'whIssues', 'whProj'].forEach(p => {
+      const lv = pg[p] || 'none'; const cs = [...FIXED[p].cols.map(c => ({ k: c[0], dyn: false })), ...dynCols(p).map(c => ({ k: c.key, dyn: true }))];
+      const ed = lv === 'edit' ? cs.filter(c => ((cl[p] || {})[c.k] || 'edit') === 'edit') : [];
+      wf[p] = ed.filter(c => !c.dyn).map(c => c.k).concat(ed.some(c => c.dyn) ? ['extra'] : []);
+    });
+    return wf;
+  }
+  function userCard(u) {
+    const pg = (u.permissions || {}).pages || u.pages || {}, legacy = String(u.id).includes('@');
+    const on = (k, lv) => lv === 'v' ? (pg[k] === 'view' || pg[k] === 'edit' || pg[k] === true) : (pg[k] === 'edit' || pg[k] === true);
+    return `<div class="surface rounded-2xl p-4" data-uid="${esc(u.id)}"><div class="flex flex-wrap items-center gap-2 mb-2"><b class="text-sm">${esc(u.email || u.username || u.id)}</b><span class="text-[11px] opacity-60 break-all">UID: ${esc(u.id)}${legacy ? ' (ملف قديم بالإيميل)' : ''}</span><span class="mr-auto" style="color:${u.active ? '#16a34a' : '#dc2626'};font-weight:700">${u.active ? 'مفعّل' : 'معطّل'}</span></div>
+      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-4">${ALL_PAGE_KEYS.map(([k, l]) => `<div class="flex items-center justify-between gap-2 text-xs py-0.5 border-b border-dashed" style="border-color:var(--bd)"><span>${esc(l.replace(/^\d+\.\s*/, ''))}</span><span class="whitespace-nowrap"><label title="رؤية">👁 <input type="checkbox" data-uv="${k}" ${on(k, 'v') ? 'checked' : ''}/></label> <label title="كتابة">✏️ <input type="checkbox" data-ue="${k}" ${on(k, 'e') ? 'checked' : ''}/></label></span></div>`).join('')}</div>
+      <div class="flex flex-wrap gap-2 mt-3"><button class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white" onclick="WHX.savePages('${esc(u.id)}')">💾 حفظ</button><button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="WHX.edit('${esc(u.id)}')">تفاصيل الأعمدة</button><button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="WHX.preview('${esc(u.id)}')">👁️ معاينة</button><button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="WHX.toggle('${esc(u.id)}')">${u.active ? 'تعطيل' : 'تفعيل'}</button><button class="px-3 py-1.5 rounded-lg text-xs text-red-500 surface" onclick="WHX.rmUser('${esc(u.id)}')">حذف الملف</button></div></div>`;
+  }
+  document.addEventListener('change', e => { const t = e.target, d = t.dataset || {}, card = t.closest && t.closest('[data-uid]'); if (!card) return; card.dataset.dirty = '1'; if (d.ue && t.checked) card.querySelector('[data-uv="' + d.ue + '"]').checked = true; if (d.uv && !t.checked) card.querySelector('[data-ue="' + d.uv + '"]').checked = false; });
+  function rUsers(el) {
+    if (!ACC.admin) { el.innerHTML = '<div class="surface rounded-2xl p-4">لوحة المدير فقط.</div>'; return; }
+    if (Date.now() > gateUntil) {
+      el.innerHTML = `<div class="surface rounded-2xl p-6 max-w-md"><h2 class="font-extrabold mb-1">🔒 تحقق إضافي للمدير</h2><p class="text-xs opacity-70 mb-3">اكتب كلمة مرور حسابك لفتح إدارة المستخدمين (تفتح لمدة 10 دقائق).</p><input id="gatePw" type="password" class="input-ui w-full mb-2" placeholder="كلمة مرورك" autocomplete="current-password"/><p id="gateErr" class="text-xs mb-2" style="color:#d64545;min-height:1em"></p><button class="px-4 py-2 rounded-xl bg-brand-600 text-white text-sm font-bold" onclick="WHX.gate()">فتح</button></div>`;
+      const g = $('gatePw'); if (g) g.addEventListener('keydown', e => { if (e.key === 'Enter') WHX.gate(); }); return;
+    }
+    if (el.querySelector('[data-uid][data-dirty="1"]')) return;   // لا نعيد الرسم وفيه تعديلات لم تُحفظ بعد
+    const users = [...D.users].filter(u => u.id !== ADMIN_UID).sort((a, b) => String(a.email || a.id).localeCompare(String(b.email || b.id)));
+    el.innerHTML = `<div class="surface rounded-2xl p-4 text-xs leading-6" style="border:2px solid #d97706"><b>🔐 الأدمن الوحيد هو الـ UID:</b> <span class="break-all">${ADMIN_UID}</span> (مفروض كمان في قواعد Firestore). أي مستخدم جديد بيتسجل تلقائياً بدور «user» وبدون صفحات، وانت بتحدد له الصفحات من هنا. إخفاء الأعمدة في الواجهة فقط ما عدا الأسعار.</div>
+      <div class="surface rounded-2xl p-4"><h2 class="font-extrabold text-sm mb-3">➕ إضافة مستخدم</h2><div class="grid grid-cols-1 md:grid-cols-4 gap-2"><input id="nuUser" class="input-ui" placeholder="اسم الدخول أو الإيميل"/><input id="nuName" class="input-ui" placeholder="الاسم الظاهر"/><input id="nuPw" type="password" class="input-ui" placeholder="كلمة المرور (6 أحرف على الأقل)"/><button class="px-4 py-2 rounded-xl bg-brand-600 text-white text-sm font-bold" onclick="WHX.newUser()">إنشاء الحساب</button></div><p id="nuMsg" class="text-xs mt-2 opacity-80"></p></div>
+      <h2 class="font-extrabold text-sm">👥 المستخدمون (${users.length})</h2>${users.map(userCard).join('') || '<div class="surface rounded-2xl p-4 text-sm opacity-70">لا يوجد مستخدمون بعد.</div>'}
+      <p class="text-[11px] opacity-60">لتغيير كلمة مرور مستخدم: يغيّرها هو من «🔐 الحساب»، أو احذف حسابه من Firebase Authentication وأنشئه من جديد.</p>`;
+  }
+  async function permEditor(email) {
+    let u = { id: email, pages: {}, cols: {}, active: true };
+    try { const s = await fb.fs.doc('users/' + email).get(); if (s.exists) u = { id: email, ...s.data() }; } catch (e) {}
+    const perm0 = u.permissions || {}, pg = { ...(perm0.pages || u.pages || {}) }, cl = JSON.parse(JSON.stringify(perm0.cols || u.cols || {}));
+    const allP = [...COST_PAGES, ...WH_PAGES, ['whPrices', 'الأسعار وقيمة المخزون'], [FIN_KEY, 'الحسابات المالية والمعاملات']];
+    const pagesHTML = allP.map(([k, l]) => `<div class="flex items-center justify-between gap-2 py-1 border-b border-dashed" style="border-color:var(--bd)"><span class="text-xs">${esc(l)}</span><select class="input-ui w-36" data-pk="${k}">${lvOpts.map(o => `<option value="${o[0]}" ${(pg[k] || 'none') === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>`).join('');
+    const colsHTML = ['whStock', 'whPurch', 'whIssues', 'whProj'].map(p => {
+      const cs = [...FIXED[p].cols.map(([k, l]) => ({ k, l })), ...dynCols(p).map(c => ({ k: c.key, l: c.label }))];
+      return `<div class="mt-3"><div class="text-xs font-bold text-brand-600">${esc(WH_PAGES.find(x => x[0] === p)[1])}</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4">${cs.map(c => `<div class="flex items-center justify-between gap-2 py-1"><span class="text-xs">${esc(c.l)}</span><select class="input-ui w-32" data-cp="${p}" data-ck="${esc(c.k)}">${clOpts.map(o => `<option value="${o[0]}" ${((cl[p] || {})[c.k] || 'auto') === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}<option value="auto" ${!(cl[p] || {})[c.k] ? 'selected' : ''}>حسب الصفحة</option></select></div>`).join('')}</div></div>`;
+    }).join('');
+    const m = modal(`<h2 style="font-weight:800;margin:0 0 4px">🔑 صلاحيات: ${esc(u.email || u.username || email)}</h2><p style="font-size:.8rem;opacity:.8;margin:0 0 10px">اختار لكل صفحة: بدون / رؤية / رؤية + كتابة. لو أعطيت أي صفحة تكلفة، المستخدم هيقدر يقرا بيانات التكلفة كلها على السيرفر (الإخفاء بين صفحات التكلفة في الواجهة فقط).</p>
+      <div class="text-xs font-bold mb-1">قوالب جاهزة (اضغط لتعبئة الصلاحيات، وتقدر تعدّل بعدها):</div><div class="flex flex-wrap gap-2 mb-3">${PRESETS.map((p, i) => `<button type="button" class="px-3 py-1 rounded-full text-xs border" style="border-color:var(--bd)" data-preset="${i}">${p[0]}</button>`).join('')}</div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6"><div>${pagesHTML}</div><div><div class="text-xs font-bold mb-1">صلاحيات الأعمدة (صفحات المخازن)</div>${colsHTML}</div></div>
+      <div style="display:flex;gap:8px;margin-top:14px"><button class="ab" id="peSave" style="margin:0">حفظ</button><button class="ab g" id="peClose" style="margin:0">إغلاق</button></div>`, true);
+    m.querySelector('#peClose').onclick = () => m.close();
+    m.querySelectorAll('[data-preset]').forEach(b => { b.onclick = () => { const set = PRESETS[b.dataset.preset][1]; m.querySelectorAll('[data-pk]').forEach(x => { x.value = COST_KEYS.includes(x.dataset.pk) ? 'none' : (set[x.dataset.pk] || 'none'); }); m.querySelectorAll('[data-cp]').forEach(x => { x.value = 'auto'; }); }; });
+    m.querySelector('#peSave').onclick = async () => {
+      m.querySelectorAll('[data-pk]').forEach(s => { pg[s.dataset.pk] = s.value; });
+      m.querySelectorAll('[data-cp]').forEach(s => { const p = s.dataset.cp; cl[p] = cl[p] || {}; if (s.value === 'auto') delete cl[p][s.dataset.ck]; else cl[p][s.dataset.ck] = s.value; });
+      const acl = deriveAcl(pg), wf = {};
+      ['whStock', 'whPurch', 'whIssues', 'whProj'].forEach(p => {
+        const lv = pg[p] || 'none'; const cs = [...FIXED[p].cols.map(c => ({ k: c[0], dyn: false })), ...dynCols(p).map(c => ({ k: c.key, dyn: true }))];
+        const ed = lv === 'edit' ? cs.filter(c => ((cl[p] || {})[c.k] || 'edit') === 'edit') : [];
+        wf[p] = ed.filter(c => !c.dyn).map(c => c.k).concat(ed.some(c => c.dyn) ? ['extra'] : []);
+      });
+      const payload = { ...u, username: u.username || uname(email), name: u.name || '', active: u.active !== false, pages: pg, cols: cl, permissions: { pages: pg, cols: cl }, acl, wf, updatedAt: Date.now() };
+      delete payload.id;
+      try {
+        await fb.fs.doc('users/' + email).set(payload);
+        const back = (await fb.fs.doc('users/' + email).get()).data() || {};
+        if (JSON.stringify(back.acl) === JSON.stringify(acl) && JSON.stringify((back.permissions || {}).pages) === JSON.stringify(pg)) { toast('تم حفظ الصلاحيات والتحقق منها ✔'); m.close(); }
+        else toast('⚠️ الحفظ لم يُؤكَّد، راجع قواعد Firestore');
+      } catch (e) { toast(e && e.code === 'permission-denied' ? 'القواعد منعت الحفظ: تأكد من إيميل المدير في firestore.rules' : 'تعذر الحفظ'); }
+    };
+  }
+  async function createAuth(email, pw) {
+    let app2 = firebase.apps.find(a => a.name === 'sec') || firebase.initializeApp(fb.cfg, 'sec');
+    try { const cred = await app2.auth().createUserWithEmailAndPassword(email, pw); return { ok: true, uid: cred.user.uid }; }
+    catch (e) { return { ok: false, code: e.code }; }
+    finally { try { await app2.auth().signOut(); } catch (e) {} }
+  }
+
+  const PRESETS = [
+    ['أمين مخزن', { whStock: 'edit', whPurch: 'edit', whIssues: 'edit', whWork: 'view', whProj: 'view' }],
+    ['مشرف ورشة', { whStock: 'view', whIssues: 'edit', whWork: 'view' }],
+    ['محاسب مخازن', { whDash: 'view', whStock: 'view', whPurch: 'view', whIssues: 'view', whWork: 'view', whProj: 'view', whPrices: 'view' }],
+    ['مدير مخازن', { whDash: 'view', whStock: 'edit', whPurch: 'edit', whIssues: 'edit', whWork: 'edit', whProj: 'edit', whPrices: 'edit' }],
+    ['لوحة المخازن فقط', { whDash: 'view' }],
+    ['بدون صلاحيات', {}]
+  ];
+  function permSummary(u) {
+    const pg = (u.permissions || {}).pages || u.pages || {}, L = { edit: 'كتابة', view: 'رؤية' };
+    const lab = Object.fromEntries([...COST_PAGES, ...WH_PAGES, ['whPrices', 'الأسعار'], [FIN_KEY, 'الحسابات المالية']]);
+    const items = Object.keys(lab).filter(k => pg[k] && pg[k] !== 'none').map(k => lab[k].replace(/^\d+\.\s*/, '') + ' (' + L[pg[k]] + ')');
+    return items.length ? esc(items.slice(0, 4).join('، ')) + (items.length > 4 ? ' +' + (items.length - 4) : '') : '<span style="color:#dc2626">بدون صلاحيات</span>';
+  }
+  let realACC = null;
+  function exitPreview() {
+    if (!realACC) return; Object.assign(ACC, realACC); realACC = null;
+    const b = $('pvBar'); if (b) b.remove(); window.__whApply({ pages: ACC.pages });
+  }
+  async function previewUser(email) {
+    const u = D.users.find(x => x.id === email); if (!u) return;
+    if (!realACC) realACC = JSON.parse(JSON.stringify(ACC));
+    const perm = u.permissions || {}, pages = perm.pages || u.pages || {};
+    Object.assign(ACC, { admin: false, pages, cols: perm.cols || u.cols || {}, acl: (u.acl && Object.keys(u.acl).length) ? u.acl : deriveAcl(pages), name: u.name || u.username || uname(email) });
+    let b = $('pvBar'); if (!b) { b = document.createElement('div'); b.id = 'pvBar'; b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9000;background:#d97706;color:#fff;padding:6px 12px;font-weight:700;font-size:13px;display:flex;gap:10px;align-items:center;justify-content:center'; document.body.appendChild(b); }
+    b.innerHTML = '👁️ معاينة بصلاحيات: ' + esc(u.username || uname(email)) + ' (للواجهة فقط) <button id="pvExit" style="background:#fff;color:#b45309;border-radius:8px;padding:2px 10px">خروج من المعاينة</button>';
+    $('pvExit').onclick = exitPreview; window.__whApply({ pages });
+  }
+
+  // ---------- أحداث ----------
+  const SP = { whStock: 'whStock' };
+  window.WHX = {
+    q(p, v) { F.q[p] = v; render(); }, fwh(v) { F.wh = v; render(); },
+    async save(el) {
+      const p = el.dataset.p, id = el.dataset.id, k = el.dataset.k; let v = el.value;
+      const c = [...FIXED[p].cols.map(([kk, l, t]) => ({ k: kk, t })), { k: '__price', t: 'num' }, ...dynCols(p).map(x => ({ k: x.key, t: x.type }))].find(x => x.k === k);
+      if (c && c.t === 'num') v = Number(v) || 0;
+      if (p === 'whStock' && k === 'code' && D.items.some(i => i.id !== id && String(i.code) === String(v) && v !== '')) { toast('كود الصنف مكرر'); render(); return; }
+      try {
+        if (k === '__price') await fb.fs.doc('wh_prices/' + id).set({ price: v });
+        else await fb.fs.doc(FIXED[p].coll + '/' + id).update(el.dataset.dyn === '1' ? { ['extra.' + k]: v } : { [k]: v });
+      } catch (e) { toast(e && e.code === 'permission-denied' ? 'ليس لديك صلاحية لهذا التعديل' : 'تعذر الحفظ'); render(); }
+    },
+    async add(p) {
+      const t = TODAY(), base = { whStock: { warehouse: (D.warehouses[0] || {}).code || '', code: '', name: '', size: '', color: '', date: t, unit: '', minQty: 0 }, whPurch: { date: t, itemCode: '', qty: 0, target: 'stock', projectCode: '' }, whIssues: { date: t, itemCode: '', qty: 0, projectCode: '' }, whProj: { code: '', name: '', client: '', status: 'جاري', date: t }, whWh: { code: '', name: '' } }[p];
+      try { await fb.fs.collection(FIXED[p].coll).add({ ...base, ...(p === 'whWh' ? {} : { extra: {} }), createdAt: Date.now() }); } catch (e) { toast('ليس لديك صلاحية الإضافة'); }
+    },
+    async del(p, id) {
+      if (!(await uiConfirm('حذف هذا السطر نهائياً؟'))) return;
+      try { await fb.fs.doc(FIXED[p].coll + '/' + id).delete(); if (p === 'whPurch') { try { await fb.fs.doc('wh_prices/' + id).delete(); } catch (e) {} } } catch (e) { toast('تعذر الحذف (صلاحيات)'); }
+    },
+    async colsMgr(p) {
+      const title = (WH_PAGES.find(x => x[0] === p) || [0, ''])[1];
+      const draw = () => {
+        const cur = dynCols(p), have = cur.map(c => c.label);
+        m.querySelector('#cmBody').innerHTML = (cur.map((c, i) => `<div class="flex items-center gap-2 py-1"><span class="flex-1 text-sm">${esc(c.label)}</span><select class="input-ui w-28" onchange="WHX.colType('${p}',${i},this.value)"><option value="text" ${c.type === 'text' ? 'selected' : ''}>نص</option><option value="num" ${c.type === 'num' ? 'selected' : ''}>رقم</option><option value="date" ${c.type === 'date' ? 'selected' : ''}>تاريخ</option></select><button class="text-red-500 font-bold" onclick="WHX.colDel('${p}',${i})">✕</button></div>`).join('') || '<p class="text-xs opacity-60">لا توجد أعمدة مخصصة بعد.</p>') +
+          `<div class="text-xs font-bold mt-3 mb-1">اقتراحات جاهزة (اضغط للإضافة):</div><div class="flex flex-wrap gap-2">${(SUGG[p] || []).filter(x => !have.includes(x)).map(x => `<button class="px-3 py-1 rounded-full text-xs border" style="border-color:var(--bd)" onclick="WHX.colAdd('${p}','${esc(x)}')">+ ${esc(x)}</button>`).join('') || '<span class="text-xs opacity-60">تمت إضافة كل الاقتراحات</span>'}</div>
+          <div class="flex gap-2 mt-3"><input id="cmNew" class="input-ui flex-1" placeholder="اسم عمود جديد"/><button class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white" onclick="WHX.colAdd('${p}',document.getElementById('cmNew').value)">إضافة</button></div>`;
+      };
+      const m = modal(`<h2 style="font-weight:800;margin:0 0 4px">⚙️ أعمدة مخصصة: ${esc(title)}</h2><p style="font-size:.75rem;opacity:.7;margin:0 0 8px">الاقتراحات قائمة جاهزة حسب نوع الصفحة (مش ذكاء اصطناعي حي). الأعمدة بتتحفظ مع الجدول وتظهر لكل المستخدمين حسب صلاحياتهم.</p><div id="cmBody"></div><button class="ab g" id="cmClose">إغلاق</button>`);
+      m.querySelector('#cmClose').onclick = () => { m.close(); window.__cmRedraw = null; };
+      window.__cmRedraw = draw; draw();
+    },
+    async colSave(p, cols) { D.cols[p] = cols; try { await fb.fs.doc('wh_meta/cols_' + p).set({ cols }); } catch (e) { toast('تعذر حفظ الأعمدة'); } if (window.__cmRedraw) window.__cmRedraw(); render(); },
+    colAdd(p, label) { label = String(label || '').trim(); if (!label || dynCols(p).some(c => c.label === label)) return; this.colSave(p, [...dynCols(p), { key: 'c' + Date.now().toString(36), label, type: 'text' }]); },
+    colDel(p, i) { const c = [...dynCols(p)]; c.splice(i, 1); this.colSave(p, c); },
+    colType(p, i, t) { const c = dynCols(p).map(x => ({ ...x })); c[i].type = t; this.colSave(p, c); },
+    async gate() {
+      const pw = ($('gatePw') || {}).value || ''; if (!pw) return;
+      try { const u = fb.auth.currentUser; await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pw)); gateUntil = Date.now() + 600000; render(); }
+      catch (e) { const g = $('gateErr'); if (g) g.textContent = 'كلمة المرور غير صحيحة'; }
+    },
+    edit(email) { permEditor(email); },
+    preview(email) { previewUser(email); },
+    wp(v) { F.wp = v; render(); },
+    est(code) { estEditor(code); },
+    async estAdd(code) { try { await fb.fs.collection('wh_estimates').add({ projectCode: code, itemCode: '', qty: 0, createdAt: Date.now() }); } catch (e) { toast('ليس لديك صلاحية'); } },
+    async estSave(id, k, v) { try { await fb.fs.doc('wh_estimates/' + id).update({ [k]: k === 'qty' ? (Number(v) || 0) : v }); } catch (e) { toast('تعذر الحفظ'); } },
+    async estDel(id) { try { await fb.fs.doc('wh_estimates/' + id).delete(); } catch (e) { toast('تعذر الحذف'); } },
+    async toggle(email) { const u = D.users.find(x => x.id === email); if (!u) return; try { await fb.fs.doc('users/' + email).update({ active: !u.active }); } catch (e) { toast('تعذر التنفيذ'); } },
+    async rmUser(email) { if (!(await uiConfirm('حذف ملف صلاحيات هذا المستخدم؟ (يفقد كل الوصول فوراً)'))) return; try { await fb.fs.doc('users/' + email).delete(); } catch (e) { toast('تعذر الحذف'); } },
+    async newUser() {
+      const un = $('nuUser').value.trim(), nm = $('nuName').value.trim(), pw = $('nuPw').value, msg = $('nuMsg');
+      if (!un || pw.length < 6) { msg.textContent = 'اكتب اسم الدخول وكلمة مرور 6 أحرف على الأقل.'; return; }
+      const email = toEmail(un); msg.textContent = 'جاري الإنشاء...';
+      const r = await createAuth(email, pw);
+      if (!r.ok) {
+        msg.textContent = r.code === 'auth/email-already-in-use' ? 'الحساب موجود بالفعل في Firebase. هيظهر هنا تلقائياً بعد أول دخول له.' : r.code === 'auth/admin-restricted-operation' ? 'إنشاء الحسابات مقفول في Firebase. فعّل «Enable create (sign-up)» (آمن مع القواعد) أو أنشئ المستخدم من Authentication > Users، وهيظهر هنا بعد أول دخول.' : r.code === 'auth/weak-password' ? 'كلمة المرور ضعيفة.' : 'تعذر إنشاء الحساب (' + (r.code || '') + ').'; return;
+      }
+      if (r.uid === ADMIN_UID) { msg.textContent = 'هذا حساب الأدمن.'; return; }
+      try { await fb.fs.doc('users/' + r.uid).set({ email, username: un.toLowerCase(), name: nm, role: 'user', active: true, pages: {}, cols: {}, permissions: { pages: {}, cols: {} }, acl: deriveAcl({}), wf: {}, createdAt: Date.now(), updatedAt: Date.now() }); } catch (e) { msg.textContent = 'تعذر حفظ ملف المستخدم.'; return; }
+      msg.textContent = 'تم الإنشاء ✔ حدّد الصفحات من البطاقة الجديدة بالأسفل ثم اضغط حفظ.'; $('nuUser').value = $('nuName').value = $('nuPw').value = '';
+    },
+    async savePages(id) {
+      if (id === ADMIN_UID) { toast('لا يمكن تعديل حساب الأدمن'); return; }
+      const card = document.querySelector('[data-uid="' + id + '"]'), u = D.users.find(x => x.id === id); if (!card || !u) return;
+      const pages = {}; ALL_PAGE_KEYS.forEach(([k]) => { const v = card.querySelector('[data-uv="' + k + '"]').checked, e = card.querySelector('[data-ue="' + k + '"]').checked; pages[k] = e ? 'edit' : (v ? 'view' : 'none'); });
+      const cols = (u.permissions || {}).cols || u.cols || {}, acl = deriveAcl(pages), wf = deriveWf(pages, cols);
+      try {
+        await fb.fs.doc('users/' + id).set({ pages, permissions: { pages, cols }, acl, wf, updatedAt: Date.now() }, { merge: true });
+        const back = (await fb.fs.doc('users/' + id).get()).data() || {};
+        card.removeAttribute('data-dirty'); toast(JSON.stringify(back.acl) === JSON.stringify(acl) ? '✔ تم حفظ صلاحيات ' + (u.email || id) : '⚠️ الحفظ لم يُؤكَّد، راجع قواعد Firestore');
+      } catch (e) { toast('❌ فشل الحفظ: ' + (e && e.code === 'permission-denied' ? 'القواعد منعت العملية (راجع firestore.rules)' : 'خطأ')); }
+    }
+  };
+
+  // ===================== الحسابات المالية والمعاملات =====================
+  const FF = { aq: '', ast: '', aty: '', from: '', to: '', from2: '', to2: '', jq: '', ja: '', jc: '', ji: '', cq: '', cty: '', cst: '', iq: '', ic: '' };
+  const FINLAST = {};
+  const finEd = () => canEdit(FIN_KEY);
+  const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
+  const nrm = s => String(s == null ? '' : s).replace(/[\u064B-\u065F]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, '').toLowerCase();
+  const pnum = v => Number(String(v == null ? '' : v).replace(/[,\s]/g, '')) || 0;
+  const cmpCode = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true });
+  const sortAcc = rows => [...rows].sort((a, b) => cmpCode(a.code, b.code));
+  const accMap = () => { const m = {}; D.accounts.forEach(a => { m[String(a.id)] = a; }); return m; };
+  const leafs = () => sortAcc(D.accounts.filter(a => a.type === 'فرعي'));
+  const balTxt = n => n === 0 ? '0.00' : (n > 0 ? fmt(n) + ' مدين' : fmt(-n) + ' دائن');
+  // حسابات الجهات (عملاء/موردين): كشف الحساب والفواتير بتحسب أسطر الحسابات دي بس، مش أسطر المبيعات/التكلفة المقابلة
+  const isCtl = a => !!a && (a.controlMode === 'yes' || (a.controlMode !== 'no' && /مدينون|دائنون|عملاء|موردين|ذممدينه|ذممدائنه|اوراققبض|اوراقدفع/.test(nrm((a.statementGroup || '') + '|' + (a.name || '')))));
+  const cmap = () => { const m = {}; D.contacts.forEach(c => { m[String(c.code)] = c; }); return m; };
+  const lineType = (l, cm) => l.contactType || ((cm[String(l.contactNo)] || {}).type) || '';
+  const LEVEL_CLS = { 1: 'font-weight:800;background:rgba(200,115,46,.18)', 2: 'font-weight:700;background:rgba(200,115,46,.10)', 3: 'font-weight:600;background:rgba(200,115,46,.04)', 4: '' };
+  const periodOk = (d, from, to) => (!from || (d || '') >= from) && (!to || (d || '') <= to);
+
+  // ---- الأرصدة: أول المدة = رصيد الحساب + حركة قبل بداية الفترة، والحركة داخل الفترة
+  function trial(from, to) {
+    const A = {};
+    D.accounts.forEach(a => { A[a.id] = { a, od: pnum(a.openingDebit), oc: pnum(a.openingCredit), md: 0, mc: 0 }; });
+    D.journal.forEach(l => {
+      const r = A[l.accountCode]; if (!r) return; const d = l.date || '';
+      if (to && d > to) return;
+      if (from && d < from) { r.od += pnum(l.debit); r.oc += pnum(l.credit); } else { r.md += pnum(l.debit); r.mc += pnum(l.credit); }
+    });
+    return A;
+  }
+  function rolled(A) { // تجميع الفرعي في الرئيسي (الأرصدة الافتتاحية تُحسب من الفرعية فقط)
+    const R = {}; Object.keys(A).forEach(c => { const x = A[c]; R[c] = { a: x.a, od: x.a.type === 'فرعي' ? x.od : 0, oc: x.a.type === 'فرعي' ? x.oc : 0, md: x.md, mc: x.mc }; });
+    Object.keys(A).forEach(c => {
+      const x = A[c]; if (x.a.type !== 'فرعي') return;
+      let p = x.a.parentCode, g = 0;
+      while (p && R[p] && g++ < 8) { R[p].od += x.od; R[p].oc += x.oc; R[p].md += x.md; R[p].mc += x.mc; p = R[p].a.parentCode; }
+    });
+    return R;
+  }
+  const netOf = r => (r.od - r.oc) + r.md - r.mc;
+
+  // ---- أدوات مشتركة
+  function xl(name, headers, rows) {
+    if (typeof XLSX === 'undefined') { toast('مكتبة Excel غير محمّلة'); return; }
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]); ws['!cols'] = headers.map(h => ({ wch: Math.max(12, String(h).length + 4) }));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 31)); wb.Workbook = { Views: [{ RTL: true }] };
+    XLSX.writeFile(wb, name + '-' + TODAY() + '.xlsx'); toast('تم التصدير ✔');
+  }
+  const expBtn = k => `<button class="px-3 py-1.5 rounded-lg text-xs font-bold surface hover:border-brand-500" onclick="FIN.exp('${k}')">📤 تصدير Excel</button>`;
+  const fInput = (k, ph, w) => `<input class="input-ui ${w || 'w-40'}" placeholder="${ph}" value="${esc(FF[k])}" onchange="FIN.f('${k}',this.value)"/>`;
+  const dInput = (k, lab) => `<label class="text-xs opacity-80">${lab} <input type="date" class="input-ui" value="${esc(FF[k])}" onchange="FIN.f('${k}',this.value)"/></label>`;
+  const periodBar = cmp => `<div class="flex flex-wrap items-end gap-3 mb-3">${dInput('from', 'من تاريخ')}${dInput('to', 'إلى تاريخ')}${cmp ? dInput('from2', 'مقارنة: من') + dInput('to2', 'إلى') : ''}<button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="FIN.clearP()">مسح الفترة</button></div>`;
+  const noAcc = () => D.accounts.length ? '' : '<p class="text-sm" style="color:#d97706">ابدأ بتكويد الحسابات: استورد الدليل أو أضف حسابات من «دليل الحسابات».</p>';
+
+  // ---- 1) دليل الحسابات
+  function suggestCode(pc) {
+    const kids = D.accounts.filter(a => String(a.parentCode || '') === String(pc || '')).map(a => String(a.code)).filter(c => /^\d+$/.test(c));
+    if (kids.length) return String(Math.max(...kids.map(Number)) + 1);
+    if (!pc) return String(Math.max(0, ...D.accounts.filter(a => !a.parentCode).map(a => Number(a.code) || 0)) + 1);
+    return String(pc).length >= 3 ? pc + '000' : pc + '1';
+  }
+  function rFinAccounts(el) {
+    const ed = finEd(), q = nrm(FF.aq);
+    let rows = sortAcc(D.accounts);
+    if (q) rows = rows.filter(a => nrm(a.code + a.name + (a.statementGroup || '') + (a.mainGroup || '')).includes(q));
+    if (FF.ast) rows = rows.filter(a => a.statement === FF.ast);
+    if (FF.aty) rows = rows.filter(a => a.type === FF.aty);
+    const body = rows.map(a => `<tr style="${LEVEL_CLS[a.level] || ''}"><td style="padding-right:${(num(a.level) - 1) * 18 + 8}px;white-space:nowrap">${a.type === 'رئيسي' ? '📁 ' : ''}${esc(a.code)}</td><td>${esc(a.name)}</td><td>${esc(a.nature)}</td><td>${esc(a.statement)}</td><td>${a.level}</td><td>${esc(a.type)}</td><td>${esc(a.parentCode || '')}</td><td>${esc(a.statementGroup || '')}</td><td>${esc(a.mainGroup || '')}</td><td>${a.type === 'فرعي' ? fmt(a.openingDebit) : ''}</td><td>${a.type === 'فرعي' ? fmt(a.openingCredit) : ''}</td>${ed ? `<td class="whitespace-nowrap"><button class="text-brand-600 font-bold" onclick="FIN.editAcc('${esc(a.code)}')">تعديل</button> <button class="text-red-500 font-bold" onclick="FIN.delAcc('${esc(a.code)}')">✕</button></td>` : ''}</tr>`).join('');
+    FINLAST.accounts = { h: ['الكود', 'الاسم', 'الطبيعة', 'القائمة', 'المستوى', 'النوع', 'كود الأب', 'التبويب بالقائمة', 'التبويب الرئيسي', 'أول المدة مدين', 'أول المدة دائن'], r: rows.map(a => [a.code, a.name, a.nature, a.statement, a.level, a.type, a.parentCode || '', a.statementGroup || '', a.mainGroup || '', pnum(a.openingDebit), pnum(a.openingCredit)]) };
+    el.innerHTML = `<div class="surface rounded-2xl p-4"><div class="flex flex-wrap items-center gap-2 mb-3"><h2 class="font-extrabold text-sm sm:text-base ml-auto">📒 دليل الحسابات (التكويد) <span class="text-xs opacity-60">(${D.accounts.length} حساب)</span></h2>
+      ${fInput('aq', 'بحث بالكود أو الاسم...')}
+      <select class="input-ui w-36" onchange="FIN.f('ast',this.value)"><option value="">كل القوائم</option>${['المركز المالي', 'قائمة الدخل'].map(x => `<option ${FF.ast === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
+      <select class="input-ui w-32" onchange="FIN.f('aty',this.value)"><option value="">رئيسي وفرعي</option>${['رئيسي', 'فرعي'].map(x => `<option ${FF.aty === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
+      ${expBtn('accounts')}${ed ? `<button class="px-3 py-1.5 rounded-lg text-xs font-bold surface hover:border-brand-500" onclick="document.getElementById('finImp').click()">📥 استيراد من Excel / CSV</button><input id="finImp" type="file" accept=".xlsx,.xls,.csv" hidden onchange="FIN.importFile(this)"/><button class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white" onclick="FIN.editAcc()">+ حساب</button>` : ''}</div>
+      <div class="overflow-x-auto"><table class="data-table min-w-[1000px]"><thead><tr><th>كود الحساب</th><th>اسم الحساب</th><th>الطبيعة</th><th>القائمة</th><th>المستوى</th><th>النوع</th><th>كود الأب</th><th>التبويب بالقائمة</th><th>التبويب الرئيسي</th><th>أول المدة مدين</th><th>أول المدة دائن</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${body || '<tr><td colspan="12" style="text-align:center;opacity:.6">لا توجد حسابات. استورد الدليل من Excel أو أضف حساب.</td></tr>'}</tbody></table></div>
+      <p class="text-[11px] opacity-60 mt-2">المستويات 1–3 حسابات رئيسية (تجميعية)، والمستوى 4 فرعي يُرحَّل عليه. الأرصدة الافتتاحية تُسجَّل على الحسابات الفرعية فقط.</p></div>`;
+  }
+  function accModal(code) {
+    const a = code ? (accMap()[code] || {}) : {}, isEdit = !!code;
+    const par = sortAcc(D.accounts.filter(x => num(x.level) < 4));
+    const groups = k => [...new Set(D.accounts.map(x => x[k]).filter(Boolean))];
+    const m = modal(`<h2 style="font-weight:800;margin:0 0 8px">${isEdit ? 'تعديل حساب' : 'إضافة حساب'}</h2>
+      <div class="grid grid-cols-2 gap-2 text-xs"><label>الحساب الأب<select id="fa_parent" class="input-ui w-full" ${isEdit ? 'disabled' : ''} onchange="FIN.accParent(this.value)"><option value="">— (مستوى أول)</option>${par.map(p => `<option value="${esc(p.code)}" ${a.parentCode === p.code ? 'selected' : ''}>${esc(p.code + ' - ' + p.name)}</option>`).join('')}</select></label>
+      <label>كود الحساب<input id="fa_code" class="input-ui w-full" value="${esc(a.code || '')}" ${isEdit ? 'disabled' : ''}/></label>
+      <label class="col-span-2">اسم الحساب<input id="fa_name" class="input-ui w-full" value="${esc(a.name || '')}"/></label>
+      <label>طبيعة الحساب<select id="fa_nature" class="input-ui w-full">${['مدين', 'دائن', 'مدين/دائن'].map(x => `<option ${a.nature === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+      <label>القائمة<select id="fa_stmt" class="input-ui w-full">${['المركز المالي', 'قائمة الدخل'].map(x => `<option ${a.statement === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+      <label>التبويب بالقائمة<input id="fa_sg" list="dl-fa-sg" class="input-ui w-full" value="${esc(a.statementGroup || '')}"/></label><datalist id="dl-fa-sg">${groups('statementGroup').map(g => `<option value="${esc(g)}">`).join('')}</datalist>
+      <label>التبويب الرئيسي<input id="fa_mg" list="dl-fa-mg" class="input-ui w-full" value="${esc(a.mainGroup || '')}"/></label><datalist id="dl-fa-mg">${groups('mainGroup').map(g => `<option value="${esc(g)}">`).join('')}</datalist>
+      <label class="col-span-2">حساب جهات (عملاء/موردين)؟<select id="fa_ctl" class="input-ui w-full"><option value="auto" ${!a.controlMode ? 'selected' : ''}>تلقائي (حسب التبويب/الاسم)</option><option value="yes" ${a.controlMode === 'yes' ? 'selected' : ''}>نعم، تُحسب أسطره في كشف الجهة والفواتير</option><option value="no" ${a.controlMode === 'no' ? 'selected' : ''}>لا</option></select></label>
+      <label>رصيد أول المدة مدين<input id="fa_od" type="number" step="any" class="input-ui w-full" value="${esc(a.openingDebit || '')}"/></label>
+      <label>رصيد أول المدة دائن<input id="fa_oc" type="number" step="any" class="input-ui w-full" value="${esc(a.openingCredit || '')}"/></label></div>
+      <p id="fa_info" style="font-size:.75rem;opacity:.8;margin:8px 0"></p><div style="display:flex;gap:8px"><button class="ab" id="faSave" style="margin:0">حفظ</button><button class="ab g" id="faClose" style="margin:0">إغلاق</button></div>`, true);
+    window.__faModal = m; m.querySelector('#faClose').onclick = () => m.close();
+    m.querySelector('#faSave').onclick = () => FIN.saveAcc(isEdit, m);
+    if (!isEdit) FIN.accParent('');
+    else m.querySelector('#fa_info').textContent = 'المستوى ' + a.level + ' • ' + a.type;
+  }
+
+  // ---- استيراد الدليل
+  const classify = h => {
+    const n = nrm(h);
+    if (/اولالمده/.test(n) && /مدين/.test(n)) return 'od'; if (/اولالمده/.test(n) && /دائن/.test(n)) return 'oc';
+    if (/(كود|رقم)الحساب(الاب)/.test(n) || /^(الاب|كودالاب|parent)$/.test(n)) return 'parent';
+    if (/(كود|رقم)الحساب$/.test(n) || /^(الكود|code|رقمالحساب)$/.test(n)) return 'code';
+    if (/(اسم)الحساب|^(اسم|name)$/.test(n)) return 'name';
+    if (/طبيعه/.test(n)) return 'nature'; if (/^القائمه$|^القائمه/.test(n) && !/تبويب/.test(n)) return 'statement';
+    if (/المستوي|level/.test(n)) return 'level'; if (/نوعالحساب|^النوع$/.test(n)) return 'type';
+    if (/التبويببالقائمه/.test(n)) return 'sg'; if (/التبويبالرئيسي/.test(n)) return 'mg';
+    return '';
+  };
+  function parseAccRows(rows) {
+    const out = {};
+    rows.forEach(r => {
+      const o = {}; Object.keys(r).forEach(h => { const k = classify(h); if (k && o[k] === undefined) o[k] = r[h]; });
+      let code = String(o.code == null ? '' : o.code).trim().replace(/\.0+$/, ''), name = String(o.name == null ? '' : o.name).trim();
+      if (!code || !name) return;
+      out[code] = { code, name, nature: o.nature, statement: o.statement, level: o.level, type: o.type, parent: o.parent == null ? '' : String(o.parent).trim().replace(/\.0+$/, ''), sg: o.sg || '', mg: o.mg || '', od: pnum(o.od), oc: pnum(o.oc) };
+    });
+    const codes = Object.keys(out).sort(cmpCode), has = new Set([...codes, ...D.accounts.map(a => String(a.code))]);
+    const parentOf = c => { for (let i = c.length - 1; i > 0; i--) { const p = c.slice(0, i); if (has.has(p)) return p; } return ''; };
+    codes.forEach(c => { const r = out[c]; if (!r.parent) r.parent = parentOf(c); });
+    const depth = c => { let d = 1, p = out[c] ? out[c].parent : '', g = 0; while (p && g++ < 8) { d++; p = out[p] ? out[p].parent : ''; } return d; };
+    const hasKids = new Set(codes.map(c => out[c].parent).filter(Boolean));
+    return codes.map(c => {
+      const r = out[c], lv = num(r.level) || depth(c);
+      const typ = r.type ? (/فرع/.test(r.type) ? 'فرعي' : 'رئيسي') : ((lv >= 4 || !hasKids.has(c)) ? 'فرعي' : 'رئيسي');
+      const nat = String(r.nature || ''), st = String(r.statement || '');
+      return { code: c, name: r.name, nature: /مدين/.test(nat) && /دائن/.test(nat) ? 'مدين/دائن' : (/دائن/.test(nat) ? 'دائن' : 'مدين'), statement: /دخل/.test(st) ? 'قائمة الدخل' : 'المركز المالي', level: lv, type: typ, parentCode: r.parent, statementGroup: String(r.sg || ''), mainGroup: String(r.mg || ''), openingDebit: typ === 'فرعي' ? r.od : 0, openingCredit: typ === 'فرعي' ? r.oc : 0 };
+    });
+  }
+  async function commitBatches(ops) { // ops: [fn(batch)]
+    for (let i = 0; i < ops.length; i += 400) { const b = fb.fs.batch(); ops.slice(i, i + 400).forEach(f => f(b)); await b.commit(); }
+  }
+  async function importAccounts(list) {
+    const exist = new Set(D.accounts.map(a => String(a.code))), nNew = list.filter(a => !exist.has(a.code)).length;
+    if (!(await uiConfirm(`سيتم إدخال ${list.length} حساب (${nNew} جديد، ${list.length - nNew} تحديث لحساب موجود). الحسابات الأخرى والقيود ما بتتأثرش. متابعة؟`))) return;
+    try { await commitBatches(list.map(a => b => b.set(fb.fs.doc('accounts/' + a.code), a, { merge: true }))); toast('تم استيراد ' + list.length + ' حساب ✔'); }
+    catch (e) { toast('تعذر الاستيراد: ' + (e && e.code === 'permission-denied' ? 'ليس لديك صلاحية' : 'خطأ')); }
+  }
+
+  // ---- 2) قيود اليومية
+  const JF = { h: { date: '', entryNo: '', description: '', contactNo: '', contactType: '', costCenter: '', invoiceNo: '' }, lines: [], editing: null, open: false };
+  const newLines = () => [{ acc: '', d: '', c: '', desc: '' }, { acc: '', d: '', c: '', desc: '' }];
+  function nextEntryNo() { const n = D.journal.map(l => Number(l.entryNo)).filter(x => !isNaN(x)); return String((n.length ? Math.max(...n) : 0) + 1); }
+  function jReset() { JF.h = { date: TODAY(), entryNo: nextEntryNo(), description: '', contactNo: '', contactType: '', costCenter: '', invoiceNo: '' }; JF.lines = newLines(); JF.editing = null; }
+  function accFrom(txt) { const code = String(txt || '').split(' - ')[0].trim(); const a = accMap()[code]; return a && a.type === 'فرعي' ? a : null; }
+  function jRecalc() {
+    let d = 0, c = 0; JF.lines.forEach(l => { d += pnum(l.d); c += pnum(l.c); });
+    const set = (id, t) => { const e = $(id); if (e) e.textContent = t; };
+    set('jf_td', fmt(d)); set('jf_tc', fmt(c)); const diff = r2(d - c); set('jf_diff', fmt(Math.abs(diff)));
+    const ok = $('jf_ok'); if (ok) { ok.textContent = (diff === 0 && d > 0) ? '✔ القيد متوازن' : '✖ غير متوازن'; ok.style.color = (diff === 0 && d > 0) ? '#16a34a' : '#dc2626'; }
+  }
+  function costCenters() { const s = new Set(); if (ACC.admin || ACC.acl.costRead) (state.projects || []).forEach(p => p.code && s.add(String(p.code) + ' - ' + (p.name || ''))); D.projects.forEach(p => p.code && s.add(String(p.code) + ' - ' + (p.name || ''))); return [...s]; }
+  function rFinJournal(el) {
+    const ed = finEd(), A = accMap(), cm = cmap();
+    if (!JF.lines.length) jReset();
+    const entries = {}; D.journal.forEach(l => { const e = entries[l.entryNo] = entries[l.entryNo] || { d: 0, c: 0 }; e.d += pnum(l.debit); e.c += pnum(l.credit); });
+    const bal = {}; const run = {}; Object.keys(A).forEach(c => { run[c] = pnum(A[c].openingDebit) - pnum(A[c].openingCredit); });
+    [...D.journal].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || cmpCode(a.entryNo, b.entryNo) || (a.lineNo || 0) - (b.lineNo || 0)).forEach(l => { run[l.accountCode] = (run[l.accountCode] || 0) + pnum(l.debit) - pnum(l.credit); bal[l.id] = run[l.accountCode]; });
+    const q = nrm(FF.jq);
+    let rows = D.journal.filter(l => periodOk(l.date, FF.from, FF.to) && (!FF.ja || String(l.accountCode) === FF.ja.split(' - ')[0].trim()) && (!FF.jc || String(l.contactNo) === FF.jc.split(' - ')[0].trim()) && (!FF.ji || nrm(l.invoiceNo).includes(nrm(FF.ji))) && (!q || nrm([l.entryNo, l.accountCode, l.accountName, l.description, l.contactNo, l.costCenter, l.invoiceNo].join(' ')).includes(q)));
+    rows.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || cmpCode(b.entryNo, a.entryNo) || (a.lineNo || 0) - (b.lineNo || 0));
+    const shown = rows.slice(0, 500), seen = new Set();
+    const body = shown.map(l => { const first = !seen.has(l.entryNo); seen.add(l.entryNo); const e = entries[l.entryNo], bad = Math.abs(e.d - e.c) > 0.005;
+      return `<tr${bad ? ' style="background:rgba(220,38,38,.1)"' : ''}><td>${esc(l.date)}</td><td>${esc(l.entryNo)}</td><td>${esc(l.accountCode)}</td><td>${esc(l.accountName)}</td><td>${pnum(l.debit) ? fmt(l.debit) : ''}</td><td>${pnum(l.credit) ? fmt(l.credit) : ''}</td><td>${fmt(bal[l.id] || 0)}</td><td>${esc(l.description)}</td><td>${esc(l.contactNo)}</td><td>${esc(l.costCenter)}</td><td>${esc(lineType(l, cm))}</td><td>${esc(l.invoiceNo)}</td><td>${bad ? '<b style="color:#dc2626">⚠ غير متوازن</b>' : '✔'}</td>${ed ? `<td class="whitespace-nowrap">${first ? `<button class="text-brand-600 font-bold" onclick="FIN.jedit('${esc(l.entryNo)}')">تعديل</button> <button class="text-red-500 font-bold" onclick="FIN.jdel('${esc(l.entryNo)}')">✕</button>` : ''}</td>` : ''}</tr>`; }).join('');
+    FINLAST.journal = { h: ['التاريخ', 'رقم القيد', 'كود الحساب', 'اسم الحساب', 'مدين', 'دائن', 'الرصيد', 'الوصف', 'رقم الجهة', 'عمود التكلفة', 'نوع الجهة', 'رقم الفاتورة'], r: rows.map(l => [l.date, l.entryNo, l.accountCode, l.accountName, pnum(l.debit), pnum(l.credit), r2(bal[l.id] || 0), l.description, l.contactNo, l.costCenter, lineType(l, cm), l.invoiceNo]) };
+    const leafOpts = leafs().map(a => `<option value="${esc(a.code + ' - ' + a.name)}">`).join('');
+    const form = ed ? `<div class="surface rounded-2xl p-4"><div class="flex items-center gap-2"><h2 class="font-extrabold text-sm ml-auto">${JF.editing ? '✏️ تعديل قيد رقم ' + esc(JF.editing) : '➕ قيد يومية جديد'}</h2><button class="px-3 py-1 rounded-lg text-xs surface" onclick="FIN.jtoggle()">${JF.open ? 'إخفاء' : 'إظهار'}</button></div>
+      <div class="${JF.open ? '' : 'hidden'} mt-3"><datalist id="dl-fin-accs">${leafOpts}</datalist><datalist id="dl-fin-cc">${costCenters().map(c => `<option value="${esc(c)}">`).join('')}</datalist><datalist id="dl-fin-ct">${D.contacts.map(c => `<option value="${esc(c.code + ' - ' + c.name)}">`).join('')}</datalist>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+        <label>التاريخ<input type="date" class="input-ui w-full" value="${esc(JF.h.date)}" oninput="FIN.jh('date',this.value)"/></label>
+        <label>رقم القيد<input class="input-ui w-full" value="${esc(JF.h.entryNo)}" oninput="FIN.jh('entryNo',this.value)"/></label>
+        <label class="col-span-2">الوصف<input class="input-ui w-full" value="${esc(JF.h.description)}" oninput="FIN.jh('description',this.value)"/></label>
+        <label>رقم الجهة<input list="dl-fin-ct" class="input-ui w-full" value="${esc(JF.h.contactNo)}" onchange="FIN.jcontact(this.value)"/></label>
+        <label>نوع الجهة<select class="input-ui w-full" onchange="FIN.jh('contactType',this.value)"><option value=""></option>${['عميل', 'مورد', 'أخرى'].map(x => `<option ${JF.h.contactType === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+        <label>عمود التكلفة (مشروع / مركز تكلفة)<input list="dl-fin-cc" class="input-ui w-full" value="${esc(JF.h.costCenter)}" oninput="FIN.jh('costCenter',this.value)"/></label>
+        <label>رقم الفاتورة<input class="input-ui w-full" value="${esc(JF.h.invoiceNo)}" oninput="FIN.jh('invoiceNo',this.value)"/></label></div>
+      <div class="overflow-x-auto mt-3"><table class="data-table"><thead><tr><th>الحساب (فرعي فقط)</th><th>مدين</th><th>دائن</th><th>وصف السطر</th><th></th></tr></thead><tbody>${JF.lines.map((l, i) => `<tr><td><input list="dl-fin-accs" class="input-ui min-w-[260px]" value="${esc(l.acc)}" oninput="FIN.jl(${i},'acc',this.value)"/></td><td><input type="number" step="any" class="input-ui w-28" value="${esc(l.d)}" oninput="FIN.jl(${i},'d',this.value)"/></td><td><input type="number" step="any" class="input-ui w-28" value="${esc(l.c)}" oninput="FIN.jl(${i},'c',this.value)"/></td><td><input class="input-ui min-w-[160px]" value="${esc(l.desc)}" oninput="FIN.jl(${i},'desc',this.value)"/></td><td><button class="text-red-500 font-bold" onclick="FIN.jrm(${i})">✕</button></td></tr>`).join('')}</tbody><tfoot><tr><th>الإجمالي</th><th id="jf_td">0.00</th><th id="jf_tc">0.00</th><th colspan="2"><span id="jf_ok"></span> • الفرق: <span id="jf_diff">0.00</span></th></tr></tfoot></table></div>
+      <div class="flex gap-2 mt-3"><button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="FIN.jadd()">+ سطر</button><button class="px-4 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white" onclick="FIN.jsave()">💾 حفظ القيد</button><button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="FIN.jnew()">قيد جديد</button></div></div></div>` : '';
+    el.innerHTML = form + `<div class="surface rounded-2xl p-4"><div class="flex flex-wrap items-end gap-2 mb-3"><h2 class="font-extrabold text-sm sm:text-base ml-auto">📓 قيود اليومية <span class="text-xs opacity-60">(${rows.length} سطر)</span></h2>${fInput('jq', 'بحث...', 'w-32')}<input list="dl-fin-accs" class="input-ui w-44" placeholder="حساب..." value="${esc(FF.ja)}" onchange="FIN.f('ja',this.value)"/><input list="dl-fin-ct" class="input-ui w-40" placeholder="جهة..." value="${esc(FF.jc)}" onchange="FIN.f('jc',this.value)"/>${fInput('ji', 'فاتورة...', 'w-28')}${dInput('from', 'من')}${dInput('to', 'إلى')}${expBtn('journal')}</div>
+      ${noAcc()}<div class="overflow-x-auto"><table class="data-table min-w-[1100px]"><thead><tr><th>التاريخ</th><th>رقم القيد</th><th>كود الحساب</th><th>اسم الحساب</th><th>مدين</th><th>دائن</th><th>الرصيد</th><th>الوصف</th><th>رقم الجهة</th><th>عمود التكلفة</th><th>نوع الجهة</th><th>رقم الفاتورة</th><th>التوازن</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${body || '<tr><td colspan="14" style="text-align:center;opacity:.6">لا توجد قيود</td></tr>'}</tbody></table></div>${rows.length > 500 ? '<p class="text-[11px] opacity-60 mt-2">معروض أول 500 سطر. استخدم الفلاتر للتضييق.</p>' : ''}</div>`;
+    setTimeout(jRecalc, 0);
+  }
+
+  // ---- 3) ميزان المراجعة
+  function rFinTrial(el) {
+    const A = trial(FF.from, FF.to), R = rolled(A), showP = FF.tp !== '0';
+    const rows = sortAcc(D.accounts).filter(a => showP || a.type === 'فرعي').map(a => {
+      const r = R[a.code], op = r.od - r.oc, cl = op + r.md - r.mc;
+      return { a, od: op > 0 ? op : 0, oc: op < 0 ? -op : 0, md: r.md, mc: r.mc, cd: cl > 0 ? cl : 0, cc: cl < 0 ? -cl : 0, net: cl };
+    }).filter(x => x.od || x.oc || x.md || x.mc || x.cd || x.cc || x.a.type === 'رئيسي' && FF.tz === '1');
+    const T = { od: 0, oc: 0, md: 0, mc: 0, cd: 0, cc: 0 }; rows.filter(x => x.a.type === 'فرعي').forEach(x => { Object.keys(T).forEach(k => { T[k] += x[k]; }); });
+    const okAll = Math.abs(T.od - T.oc) < 0.005 && Math.abs(T.md - T.mc) < 0.005 && Math.abs(T.cd - T.cc) < 0.005;
+    FINLAST.trial = { h: ['الكود', 'الحساب', 'أول المدة مدين', 'أول المدة دائن', 'حركة مدين', 'حركة دائن', 'آخر المدة مدين', 'آخر المدة دائن', 'صافي الرصيد', 'التبويب بالقائمة', 'التبويب الرئيسي'], r: [...rows.map(x => [x.a.code, x.a.name, r2(x.od), r2(x.oc), r2(x.md), r2(x.mc), r2(x.cd), r2(x.cc), r2(x.net), x.a.statementGroup || '', x.a.mainGroup || '']), ['', 'الإجمالي (الحسابات الفرعية)', r2(T.od), r2(T.oc), r2(T.md), r2(T.mc), r2(T.cd), r2(T.cc), '', '', '']] };
+    el.innerHTML = `<div class="surface rounded-2xl p-4"><div class="flex flex-wrap items-center gap-2 mb-2"><h2 class="font-extrabold text-sm sm:text-base ml-auto">⚖️ ميزان المراجعة</h2><label class="text-xs"><input type="checkbox" ${showP ? 'checked' : ''} onchange="FIN.f('tp',this.checked?'1':'0')"/> إظهار الحسابات الرئيسية</label>${expBtn('trial')}</div>${periodBar(false)}${noAcc()}
+      <div class="rounded-xl p-2 mb-3 text-sm font-bold" style="background:${okAll ? 'rgba(22,163,74,.12)' : 'rgba(220,38,38,.12)'};color:${okAll ? '#15803d' : '#b91c1c'}">${okAll ? '✔ الميزان متوازن' : '✖ الميزان غير متوازن'} — الفرق (آخر المدة): ${fmt(Math.abs(T.cd - T.cc))}</div>
+      <div class="overflow-x-auto"><table class="data-table min-w-[1000px]"><thead><tr><th>الكود</th><th>الحساب</th><th>أول المدة مدين</th><th>أول المدة دائن</th><th>حركة مدين</th><th>حركة دائن</th><th>آخر المدة مدين</th><th>آخر المدة دائن</th><th>صافي الرصيد</th><th>التبويب بالقائمة</th><th>التبويب الرئيسي</th></tr></thead><tbody>${rows.map(x => `<tr style="${x.a.type === 'رئيسي' ? LEVEL_CLS[x.a.level] || '' : ''}"><td style="padding-right:${(num(x.a.level) - 1) * 14 + 8}px">${esc(x.a.code)}</td><td>${esc(x.a.name)}</td><td>${x.od ? fmt(x.od) : ''}</td><td>${x.oc ? fmt(x.oc) : ''}</td><td>${x.md ? fmt(x.md) : ''}</td><td>${x.mc ? fmt(x.mc) : ''}</td><td>${x.cd ? fmt(x.cd) : ''}</td><td>${x.cc ? fmt(x.cc) : ''}</td><td>${balTxt(x.net)}</td><td>${esc(x.a.statementGroup || '')}</td><td>${esc(x.a.mainGroup || '')}</td></tr>`).join('') || '<tr><td colspan="11" style="text-align:center;opacity:.6">لا توجد بيانات</td></tr>'}</tbody><tfoot><tr><th colspan="2">الإجمالي (الفرعية)</th><th>${fmt(T.od)}</th><th>${fmt(T.oc)}</th><th>${fmt(T.md)}</th><th>${fmt(T.mc)}</th><th>${fmt(T.cd)}</th><th>${fmt(T.cc)}</th><th colspan="3"></th></tr></tfoot></table></div></div>`;
+  }
+
+  // ---- 4) جهات الاتصال
+  function contactStats(from, to) {
+    const S = {}, A = accMap(); D.contacts.forEach(c => { S[String(c.code)] = { c, open: pnum(c.openingDebit) - pnum(c.openingCredit), md: 0, mc: 0 }; });
+    D.journal.forEach(l => { const s = S[String(l.contactNo)]; if (!s || !isCtl(A[l.accountCode])) return; const d = l.date || ''; if (to && d > to) return; if (from && d < from) s.open += pnum(l.debit) - pnum(l.credit); else { s.md += pnum(l.debit); s.mc += pnum(l.credit); } });
+    return S;
+  }
+  function rFinContacts(el) {
+    const ed = finEd(), S = contactStats(FF.from, FF.to), q = nrm(FF.cq);
+    let rows = Object.values(S).filter(s => (!q || nrm(s.c.code + s.c.name).includes(q)) && (!FF.cty || s.c.type === FF.cty) && (!FF.cst || s.c.projectStatus === FF.cst)).sort((a, b) => cmpCode(a.c.code, b.c.code));
+    FINLAST.contacts = { h: ['رقم الجهة', 'اسم الجهة', 'نوع الجهة', 'أول المدة', 'حركة مدين', 'حركة دائن', 'آخر المدة', 'حالة المشروع'], r: rows.map(s => [s.c.code, s.c.name, s.c.type, r2(s.open), r2(s.md), r2(s.mc), r2(s.open + s.md - s.mc), s.c.projectStatus || '']) };
+    el.innerHTML = `<div class="surface rounded-2xl p-4"><div class="flex flex-wrap items-end gap-2 mb-3"><h2 class="font-extrabold text-sm sm:text-base ml-auto">👥 جهات الاتصال (عملاء وموردين)</h2>${fInput('cq', 'بحث...', 'w-32')}<select class="input-ui w-28" onchange="FIN.f('cty',this.value)"><option value="">كل الأنواع</option>${['عميل', 'مورد', 'أخرى'].map(x => `<option ${FF.cty === x ? 'selected' : ''}>${x}</option>`).join('')}</select><select class="input-ui w-36" onchange="FIN.f('cst',this.value)"><option value="">كل الحالات</option>${['قيد التنفيذ', 'تم التنفيذ'].map(x => `<option ${FF.cst === x ? 'selected' : ''}>${x}</option>`).join('')}</select>${dInput('from', 'من')}${dInput('to', 'إلى')}${expBtn('contacts')}${ed ? '<button class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white" onclick="FIN.editContact()">+ جهة</button>' : ''}</div>
+      <div class="overflow-x-auto"><table class="data-table min-w-[900px]"><thead><tr><th>رقم الجهة</th><th>اسم الجهة</th><th>نوع الجهة</th><th>رصيد أول المدة</th><th>حركة مدين</th><th>حركة دائن</th><th>رصيد آخر المدة</th><th>حالة المشروع</th><th></th></tr></thead><tbody>${rows.map(s => `<tr><td>${esc(s.c.code)}</td><td>${esc(s.c.name)}</td><td>${esc(s.c.type)}</td><td>${balTxt(s.open)}</td><td>${fmt(s.md)}</td><td>${fmt(s.mc)}</td><td><b>${balTxt(s.open + s.md - s.mc)}</b></td><td>${esc(s.c.projectStatus || '')}</td><td class="whitespace-nowrap"><button class="font-bold text-brand-600" onclick="FIN.stmt('${esc(s.c.code)}')">كشف حساب</button>${ed ? ` <button class="font-bold" onclick="FIN.editContact('${esc(s.c.code)}')">تعديل</button> <button class="text-red-500 font-bold" onclick="FIN.delContact('${esc(s.c.code)}')">✕</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="9" style="text-align:center;opacity:.6">لا توجد جهات</td></tr>'}</tbody></table></div></div>`;
+  }
+  function contactModal(code) {
+    const c = code ? (D.contacts.find(x => String(x.code) === String(code)) || {}) : {}, isEdit = !!code;
+    const nextC = String(Math.max(0, ...D.contacts.map(x => Number(x.code) || 0)) + 1);
+    const m = modal(`<h2 style="font-weight:800;margin:0 0 8px">${isEdit ? 'تعديل جهة' : 'إضافة جهة'}</h2><div class="grid grid-cols-2 gap-2 text-xs">
+      <label>رقم الجهة<input id="fc_code" class="input-ui w-full" value="${esc(c.code || nextC)}" ${isEdit ? 'disabled' : ''}/></label>
+      <label>نوع الجهة<select id="fc_type" class="input-ui w-full">${['عميل', 'مورد', 'أخرى'].map(x => `<option ${c.type === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+      <label class="col-span-2">اسم الجهة<input id="fc_name" class="input-ui w-full" value="${esc(c.name || '')}"/></label>
+      <label>رصيد أول المدة مدين<input id="fc_od" type="number" step="any" class="input-ui w-full" value="${esc(c.openingDebit || '')}"/></label>
+      <label>رصيد أول المدة دائن<input id="fc_oc" type="number" step="any" class="input-ui w-full" value="${esc(c.openingCredit || '')}"/></label>
+      <label class="col-span-2">حالة المشروع<select id="fc_st" class="input-ui w-full"><option value=""></option>${['قيد التنفيذ', 'تم التنفيذ'].map(x => `<option ${c.projectStatus === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="ab" id="fcSave" style="margin:0">حفظ</button><button class="ab g" id="fcClose" style="margin:0">إغلاق</button></div>`);
+    m.querySelector('#fcClose').onclick = () => m.close();
+    m.querySelector('#fcSave').onclick = async () => {
+      const g = id => m.querySelector('#' + id).value.trim(), code2 = g('fc_code');
+      if (!code2 || !g('fc_name')) { toast('اكتب رقم واسم الجهة'); return; }
+      if (!isEdit && D.contacts.some(x => String(x.code) === code2)) { toast('رقم الجهة مكرر'); return; }
+      try { await fb.fs.doc('contacts/' + code2).set({ code: code2, name: g('fc_name'), type: g('fc_type'), openingDebit: pnum(g('fc_od')), openingCredit: pnum(g('fc_oc')), projectStatus: g('fc_st') }, { merge: true }); m.close(); toast('تم الحفظ ✔'); } catch (e) { toast('تعذر الحفظ'); }
+    };
+  }
+  function stmtModal(code) {
+    const c = D.contacts.find(x => String(x.code) === String(code)) || {}, from = FF.from, to = FF.to;
+    let open = pnum(c.openingDebit) - pnum(c.openingCredit);
+    const A = accMap(), all = D.journal.filter(l => String(l.contactNo) === String(code) && isCtl(A[l.accountCode])).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || cmpCode(a.entryNo, b.entryNo));
+    all.filter(l => from && l.date < from).forEach(l => { open += pnum(l.debit) - pnum(l.credit); });
+    let run = open; const rows = all.filter(l => periodOk(l.date, from, to)).map(l => { run += pnum(l.debit) - pnum(l.credit); return [l.date, l.entryNo, l.description || '', l.invoiceNo || '', pnum(l.debit), pnum(l.credit), r2(run)]; });
+    const m = modal(`<h2 style="font-weight:800;margin:0 0 4px">كشف حساب: ${esc(c.name || code)} (${esc(code)})</h2><p style="font-size:.8rem;opacity:.8;margin:0 0 8px">الفترة: ${esc(from || 'البداية')} → ${esc(to || 'اليوم')} • رصيد أول المدة: ${balTxt(open)}</p>
+      <div class="overflow-x-auto"><table class="data-table"><thead><tr><th>التاريخ</th><th>القيد</th><th>البيان</th><th>الفاتورة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td>${r[4] ? fmt(r[4]) : ''}</td><td>${r[5] ? fmt(r[5]) : ''}</td><td>${balTxt(r[6])}</td></tr>`).join('') || '<tr><td colspan="7" style="text-align:center;opacity:.6">لا حركة</td></tr>'}</tbody></table></div><p style="font-weight:800;margin:8px 0">رصيد آخر المدة: ${balTxt(run)}</p>
+      <div style="display:flex;gap:8px"><button class="ab" id="stX" style="margin:0">📤 تصدير Excel</button><button class="ab g" id="stC" style="margin:0">إغلاق</button></div>`, true);
+    m.querySelector('#stC').onclick = () => m.close();
+    m.querySelector('#stX').onclick = () => xl('كشف-حساب-' + code, ['التاريخ', 'القيد', 'البيان', 'الفاتورة', 'مدين', 'دائن', 'الرصيد'], [['', '', 'رصيد أول المدة', '', '', '', r2(open)], ...rows]);
+  }
+
+  // ---- 5/6) فواتير الموردين والعملاء
+  function rInvoices(el, type) {
+    const cm = cmap(), q = nrm(FF.iq), G = {}, AM = accMap();
+    D.journal.filter(l => lineType(l, cm) === type && isCtl(AM[l.accountCode]) && periodOk(l.date, FF.from, FF.to) && (!FF.ic || String(l.contactNo) === FF.ic.split(' - ')[0].trim())).forEach(l => {
+      const k = String(l.invoiceNo || '').trim() || '(بدون رقم فاتورة)', g = G[k] = G[k] || { no: k, contact: '', d: 0, c: 0, n: 0, date: l.date || '' };
+      g.d += pnum(l.debit); g.c += pnum(l.credit); g.n++; if (!g.contact && l.contactNo) g.contact = (cm[String(l.contactNo)] || {}).name || String(l.contactNo); if ((l.date || '') < g.date) g.date = l.date;
+    });
+    const rows = Object.values(G).filter(g => !q || nrm(g.no + g.contact).includes(q)).sort((a, b) => cmpCode(a.no, b.no)), T = rows.reduce((a, g) => ({ d: a.d + g.d, c: a.c + g.c }), { d: 0, c: 0 });
+    const key = type === 'مورد' ? 'supInv' : 'cusInv';
+    FINLAST[key] = { h: ['رقم الفاتورة', 'الجهة', 'أقدم تاريخ', 'مدين', 'دائن', 'الرصيد'], r: [...rows.map(g => [g.no, g.contact, g.date, r2(g.d), r2(g.c), r2(g.d - g.c)]), ['الإجمالي العام', '', '', r2(T.d), r2(T.c), r2(T.d - T.c)]] };
+    el.innerHTML = `<div class="surface rounded-2xl p-4"><div class="flex flex-wrap items-end gap-2 mb-3"><h2 class="font-extrabold text-sm sm:text-base ml-auto">${type === 'مورد' ? '🧾 فواتير الموردين' : '🧾 فواتير العملاء'}</h2>${fInput('iq', 'رقم فاتورة / جهة...', 'w-40')}<input list="dl-fin-ct" class="input-ui w-44" placeholder="جهة..." value="${esc(FF.ic)}" onchange="FIN.f('ic',this.value)"/><datalist id="dl-fin-ct">${D.contacts.filter(c => c.type === type).map(c => `<option value="${esc(c.code + ' - ' + c.name)}">`).join('')}</datalist>${dInput('from', 'من')}${dInput('to', 'إلى')}${expBtn(key)}</div>
+      <div class="overflow-x-auto"><table class="data-table"><thead><tr><th>رقم الفاتورة</th><th>الجهة</th><th>أقدم تاريخ</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody>${rows.map(g => `<tr><td>${esc(g.no)}</td><td>${esc(g.contact)}</td><td>${esc(g.date)}</td><td>${fmt(g.d)}</td><td>${fmt(g.c)}</td><td><b style="color:${Math.abs(g.d - g.c) < 0.005 ? '#16a34a' : '#d97706'}">${balTxt(g.d - g.c)}</b></td></tr>`).join('') || '<tr><td colspan="6" style="text-align:center;opacity:.6">لا توجد فواتير. سجّل قيوداً بنوع جهة «' + type + '» ورقم فاتورة.</td></tr>'}</tbody><tfoot><tr><th colspan="3">الإجمالي العام (Grand Total)</th><th>${fmt(T.d)}</th><th>${fmt(T.c)}</th><th>${balTxt(T.d - T.c)}</th></tr></tfoot></table></div></div>`;
+  }
+
+  // ---- القوائم المالية
+  const IS_DEF = [['rev', 'إيرادات النشاط', ['ايراد', 'مبيعات']], ['var', 'انحرافات تكاليف صناعية', ['انحراف']], ['idle', 'خسائر الوقت الضائع', ['وقتضائع', 'الوقتالضائع']], ['cogs', 'تكلفة النشاط', ['تكلفهالنشاط', 'تكلفهالمبيعات', 'تكلفه']], ['adm', 'مصاريف إدارية وعمومية', ['اداريه', 'عموميه', 'اداري']], ['sell', 'مصاريف بيعية وتسويقية', ['بيعيه', 'تسويق']]];
+  const isKw = () => { const m = ((D.finSet || {}).mapping || {}).is || {}; return IS_DEF.map(([k, l, kw]) => [k, l, (m[k] && m[k].length ? m[k] : kw).map(nrm)]); };
+  function isCompute(from, to) {
+    const A = trial(from, to), defs = isKw(), V = { rev: 0, var: 0, idle: 0, cogs: 0, adm: 0, sell: 0, other: 0 }, det = {};
+    Object.values(A).filter(r => r.a.type === 'فرعي' && r.a.statement === 'قائمة الدخل').forEach(r => {
+      const txt = nrm((r.a.statementGroup || '') + '|' + (r.a.mainGroup || '') + '|' + r.a.name);
+      const hit = defs.find(d => d[2].some(k => txt.includes(k))), key = hit ? hit[0] : 'other';
+      const v = key === 'rev' || key === 'other' ? r.mc - r.md : r.md - r.mc; V[key] += v; (det[key] = det[key] || []).push(r.a.name);
+    });
+    V.gross = V.rev - V.cogs; V.grossAdj = V.gross - V.var - V.idle; V.net = V.grossAdj - V.adm - V.sell + V.other; return V;
+  }
+  function rFinIS(el) {
+    const p1 = isCompute(FF.from, FF.to), cmp = !!(FF.from2 || FF.to2), p2 = cmp ? isCompute(FF.from2, FF.to2) : null;
+    const L = [['rev', 'إيرادات النشاط'], ['cogs', 'تكلفة النشاط'], ['gross', 'مجمل الربح', 1], ['var', 'انحرافات تكاليف صناعية'], ['idle', 'خسائر الوقت الضائع'], ['grossAdj', 'مجمل الربح المعدل', 1], ['adm', 'مصاريف إدارية وعمومية'], ['sell', 'مصاريف بيعية وتسويقية'], ['other', 'بنود أخرى غير مصنفة'], ['net', 'صافي الربح (الخسارة) قبل الضريبة', 1]];
+    FINLAST.is = { h: ['البند', 'الفترة الأولى', ...(cmp ? ['الفترة الثانية', 'التغير'] : [])], r: L.map(([k, l]) => [l, r2(p1[k]), ...(cmp ? [r2(p2[k]), r2(p1[k] - p2[k])] : [])]) };
+    el.innerHTML = `<div class="surface rounded-2xl p-4"><div class="flex flex-wrap items-center gap-2 mb-2"><h2 class="font-extrabold text-sm sm:text-base ml-auto">📈 قائمة الدخل</h2>${finEd() ? '<button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="FIN.mapIS()">⚙️ ضبط ربط التبويبات</button>' : ''}${expBtn('is')}</div>${periodBar(true)}${noAcc()}
+      <div class="overflow-x-auto"><table class="data-table"><thead><tr><th>البند</th><th>الفترة الأولى</th>${cmp ? '<th>الفترة الثانية</th><th>التغير</th><th>%</th>' : ''}</tr></thead><tbody>${L.map(([k, l, b]) => `<tr style="${b ? 'font-weight:800;background:rgba(200,115,46,.12)' : ''}"><td>${l}</td><td>${fmt(p1[k])}</td>${cmp ? `<td>${fmt(p2[k])}</td><td>${fmt(p1[k] - p2[k])}</td><td>${p2[k] ? fmt((p1[k] - p2[k]) / Math.abs(p2[k]) * 100) + '%' : '—'}</td>` : ''}</tr>`).join('')}</tbody></table></div>
+      <p class="text-[11px] opacity-60 mt-2">الحسابات تُصنَّف حسب كلمات داخل «التبويب بالقائمة» أو اسم الحساب (قابلة للضبط من زر الربط). الإيرادات = دائن − مدين، والتكاليف والمصاريف = مدين − دائن، لحركة الفترة فقط.</p></div>`;
+  }
+  const bsSide = a => { const t = nrm(a.mainGroup || ''); if (/اصول/.test(t)) return /غيرمتداول/.test(t) ? 'ANC' : 'AC'; if (/حقوق|ملكيه|راسمال/.test(t)) return 'E'; if (/التزام|خصوم/.test(t)) return /غيرمتداول|طويل/.test(t) ? 'LNC' : 'LC'; return a.nature === 'دائن' ? 'LC' : 'AC'; };
+  function bsCompute(to) {
+    const A = trial('', to), S = { ANC: {}, AC: {}, LNC: {}, LC: {}, E: {} }; let profit = 0;
+    Object.values(A).filter(r => r.a.type === 'فرعي').forEach(r => {
+      const net = (r.od - r.oc) + r.md - r.mc;
+      if (r.a.statement === 'قائمة الدخل') { profit -= net; return; }
+      const side = bsSide(r.a), v = side[0] === 'A' ? net : -net, g = r.a.statementGroup || r.a.name;
+      S[side][g] = (S[side][g] || 0) + v;
+    });
+    const sum = o => Object.values(o).reduce((a, b) => a + b, 0), tot = { assets: sum(S.ANC) + sum(S.AC), le: sum(S.LNC) + sum(S.LC) + sum(S.E) + profit };
+    return { S, profit, tot };
+  }
+  function rFinBS(el) {
+    const b1 = bsCompute(FF.to), cmp = !!FF.to2, b2 = cmp ? bsCompute(FF.to2) : null, notes = ((D.finSet || {}).notes || {}).map || {};
+    const sec = [['ANC', 'الأصول غير المتداولة'], ['AC', 'الأصول المتداولة'], ['T1', 'إجمالي الأصول'], ['LNC', 'الالتزامات غير المتداولة'], ['LC', 'الالتزامات المتداولة'], ['E', 'حقوق الملكية'], ['T2', 'إجمالي الالتزامات وحقوق الملكية']];
+    const line = (lab, a, bb, note, bold, key) => `<tr style="${bold ? 'font-weight:800;background:rgba(200,115,46,.12)' : ''}"><td style="padding-right:${bold ? 8 : 26}px">${esc(lab)}</td><td>${key !== undefined && finEd() ? `<input class="input-ui w-24" placeholder="إيضاح" value="${esc(notes[key] || '')}" onchange="FIN.note('${esc(key)}',this.value)"/>` : esc(note || '')}</td><td>${fmt(a)}</td>${cmp ? `<td>${fmt(bb)}</td>` : ''}</tr>`;
+    const rows = [], exp = [];
+    sec.forEach(([k, lab]) => {
+      if (k === 'T1') { rows.push(line(lab, b1.tot.assets, cmp ? b2.tot.assets : 0, '', 1)); exp.push([lab, r2(b1.tot.assets), cmp ? r2(b2.tot.assets) : '']); return; }
+      if (k === 'T2') { rows.push(line(lab, b1.tot.le, cmp ? b2.tot.le : 0, '', 1)); exp.push([lab, r2(b1.tot.le), cmp ? r2(b2.tot.le) : '']); return; }
+      rows.push(`<tr style="font-weight:700;background:rgba(200,115,46,.06)"><td colspan="${cmp ? 4 : 3}">${lab}</td></tr>`);
+      const keys = [...new Set([...Object.keys(b1.S[k]), ...(cmp ? Object.keys(b2.S[k]) : [])])];
+      keys.forEach(g => { rows.push(line(g, b1.S[k][g] || 0, cmp ? b2.S[k][g] || 0 : 0, '', 0, g)); exp.push([g, r2(b1.S[k][g] || 0), cmp ? r2(b2.S[k][g] || 0) : '']); });
+      if (k === 'E') { rows.push(line('أرباح (خسائر) الفترة', b1.profit, cmp ? b2.profit : 0, '', 0)); exp.push(['أرباح (خسائر) الفترة', r2(b1.profit), cmp ? r2(b2.profit) : '']); }
+    });
+    FINLAST.bs = { h: ['البند', 'التاريخ الأول', ...(cmp ? ['التاريخ الثاني'] : [])], r: exp };
+    const bal = Math.abs(b1.tot.assets - b1.tot.le) < 0.005;
+    el.innerHTML = `<div class="surface rounded-2xl p-4"><div class="flex flex-wrap items-center gap-2 mb-2"><h2 class="font-extrabold text-sm sm:text-base ml-auto">🏦 قائمة المركز المالي</h2>${expBtn('bs')}</div>
+      <div class="flex flex-wrap items-end gap-3 mb-3">${dInput('to', 'كما في تاريخ')}${dInput('to2', 'مقارنة بتاريخ')}<button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="FIN.clearP()">مسح</button></div>${noAcc()}
+      <div class="rounded-xl p-2 mb-3 text-sm font-bold" style="background:${bal ? 'rgba(22,163,74,.12)' : 'rgba(220,38,38,.12)'};color:${bal ? '#15803d' : '#b91c1c'}">${bal ? '✔ الأصول = الالتزامات + حقوق الملكية' : '✖ الفرق بين الأصول والالتزامات وحقوق الملكية: ' + fmt(Math.abs(b1.tot.assets - b1.tot.le))}</div>
+      <div class="overflow-x-auto"><table class="data-table"><thead><tr><th>البند</th><th>إيضاح</th><th>${esc(FF.to || 'الإجمالي')}</th>${cmp ? `<th>${esc(FF.to2)}</th>` : ''}</tr></thead><tbody>${rows.join('')}</tbody></table></div></div>`;
+  }
+  function cfCompute(from, to) {
+    const is = isCompute(from, to), A = trial(from, to), leafsA = Object.values(A).filter(r => r.a.type === 'فرعي');
+    const txt = r => nrm((r.a.statementGroup || '') + '|' + (r.a.mainGroup || '') + '|' + r.a.name);
+    let dep = 0, gains = 0, ben = 0, dCA = 0, dCL = 0;
+    leafsA.forEach(r => {
+      const t = txt(r), open = r.od - r.oc, close = open + r.md - r.mc;
+      if (r.a.statement === 'قائمة الدخل') { if (/اهلاك/.test(t)) dep += r.md - r.mc; if (/ارباحبيع|بيعممتلكات|ارباحرأسماليه/.test(t)) gains += r.mc - r.md; return; }
+      const side = bsSide(r.a);
+      if (side === 'AC' && !/نقديه|نقديهبالصندوق|بنوك/.test(t)) dCA += close - open;
+      if (side === 'LC' || side === 'LNC') { if (/منافع/.test(t)) ben += (open - close); else if (side === 'LC') dCL += (open - close); }
+    });
+    const adj = is.net + dep - gains + ben;
+    return { profit: is.net, ben, dep, gains, adj, dCA, dCL, op: adj - dCA + dCL };
+  }
+  function rFinCF(el) {
+    const c = cfCompute(FF.from, FF.to);
+    const L = [['ربح العام قبل الضريبة', c.profit, 1], ['تعديلات لبنود غير نقدية:'], ['التزامات منافع الموظفين', c.ben], ['إهلاك الممتلكات والآلات والمعدات', c.dep], ['(–) أرباح بيع ممتلكات', -c.gains], ['الربح المعدل', c.adj, 1], ['التغير في الأصول المتداولة (غير النقدية)', -c.dCA], ['التغير في الالتزامات المتداولة', c.dCL], ['صافي التدفقات النقدية من الأنشطة التشغيلية', c.op, 1]];
+    FINLAST.cf = { h: ['البند', 'المبلغ'], r: L.filter(x => x.length > 1).map(x => [x[0], r2(x[1])]) };
+    el.innerHTML = `<div class="surface rounded-2xl p-4"><div class="flex flex-wrap items-center gap-2 mb-2"><h2 class="font-extrabold text-sm sm:text-base ml-auto">💵 قائمة التدفقات النقدية (الطريقة غير المباشرة)</h2>${expBtn('cf')}</div>${periodBar(false)}${noAcc()}
+      <div class="overflow-x-auto"><table class="data-table"><thead><tr><th>البند</th><th>المبلغ</th></tr></thead><tbody>${L.map(x => x.length === 1 ? `<tr><td colspan="2" style="font-weight:700;opacity:.8">${x[0]}</td></tr>` : `<tr style="${x[2] ? 'font-weight:800;background:rgba(200,115,46,.12)' : ''}"><td style="padding-right:${x[2] ? 8 : 26}px">${x[0]}</td><td>${fmt(x[1])}</td></tr>`).join('')}</tbody></table></div>
+      <p class="text-[11px] opacity-60 mt-2">تقدير يعتمد على كلمات داخل «التبويب بالقائمة» (إهلاك، منافع، أرباح بيع، نقدية). التغير في رأس المال العامل = رصيد آخر الفترة − رصيد أولها. قائمة «التغير في حقوق الملكية» مؤجلة لمرحلة لاحقة.</p></div>`;
+  }
+
+  // ---- الأحداث
+  window.FIN = {
+    f(k, v) { FF[k] = v; render(); }, clearP() { FF.from = FF.to = FF.from2 = FF.to2 = ''; render(); },
+    exp(k) { const d = FINLAST[k]; if (!d) { toast('لا بيانات للتصدير'); return; } xl({ accounts: 'دليل-الحسابات', trial: 'ميزان-المراجعة', journal: 'قيود-اليومية', contacts: 'جهات-الاتصال', supInv: 'فواتير-الموردين', cusInv: 'فواتير-العملاء', is: 'قائمة-الدخل', bs: 'المركز-المالي', cf: 'التدفقات-النقدية' }[k] || k, d.h, d.r); },
+    editAcc(code) { accModal(code); },
+    accParent(pc) {
+      const m = window.__faModal; if (!m) return; const A = accMap(), p = A[pc], lv = p ? num(p.level) + 1 : 1, q = id => m.querySelector('#' + id);
+      if (lv > 4) { q('fa_info').textContent = 'لا يمكن إضافة مستوى أعمق من 4'; return; }
+      q('fa_code').value = suggestCode(pc); q('fa_info').textContent = 'المستوى ' + lv + ' • ' + (lv === 4 ? 'فرعي (يُرحَّل عليه)' : 'رئيسي (تجميعي)');
+      if (p) { q('fa_nature').value = p.nature || 'مدين'; q('fa_stmt').value = p.statement || 'المركز المالي'; if (!q('fa_sg').value) q('fa_sg').value = p.statementGroup || ''; if (!q('fa_mg').value) q('fa_mg').value = p.mainGroup || ''; }
+    },
+    async saveAcc(isEdit, m) {
+      const q = id => m.querySelector('#' + id).value.trim(), A = accMap(), code = q('fa_code'), pc = q('fa_parent');
+      if (!/^\d+$/.test(code)) { toast('الكود لازم يكون أرقام'); return; } if (!q('fa_name')) { toast('اكتب اسم الحساب'); return; }
+      if (!isEdit && A[code]) { toast('الكود مكرر: الحساب ' + code + ' موجود بالفعل'); return; }
+      const par = pc ? A[pc] : null; if (pc && !par) { toast('الحساب الأب غير موجود'); return; }
+      const old = isEdit ? A[code] : null, lv = old ? num(old.level) : (par ? num(par.level) + 1 : 1); if (lv > 4) { toast('الحد الأقصى 4 مستويات'); return; }
+      const typ = old ? old.type : (lv === 4 ? 'فرعي' : 'رئيسي');
+      const data = { code, name: q('fa_name'), nature: q('fa_nature'), statement: q('fa_stmt'), level: lv, type: typ, parentCode: old ? (old.parentCode || '') : pc, statementGroup: q('fa_sg'), mainGroup: q('fa_mg'), controlMode: q('fa_ctl'), openingDebit: typ === 'فرعي' ? pnum(q('fa_od')) : 0, openingCredit: typ === 'فرعي' ? pnum(q('fa_oc')) : 0 };
+      try { await fb.fs.doc('accounts/' + code).set(data, { merge: true }); m.close(); toast('تم حفظ الحساب ✔'); } catch (e) { toast(e && e.code === 'permission-denied' ? 'ليس لديك صلاحية' : 'تعذر الحفظ'); }
+    },
+    async delAcc(code) {
+      if (D.accounts.some(a => String(a.parentCode) === String(code))) { toast('الحساب له حسابات فرعية. احذفها أولاً'); return; }
+      if (D.journal.some(l => String(l.accountCode) === String(code))) { toast('عليه قيود يومية، لا يمكن حذفه'); return; }
+      if (!(await uiConfirm('حذف الحساب ' + code + '؟'))) return; try { await fb.fs.doc('accounts/' + code).delete(); } catch (e) { toast('تعذر الحذف'); }
+    },
+    async importFile(inp) {
+      const f = inp.files[0]; inp.value = ''; if (!f) return; if (typeof XLSX === 'undefined') { toast('مكتبة Excel غير محمّلة، تأكد من الإنترنت'); return; }
+      try {
+        const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); let best = [], hit = -1;
+        wb.SheetNames.forEach(n => { const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { defval: '' }); const sc = rows.length ? Object.keys(rows[0]).filter(h => classify(h)).length : 0; if (sc > hit) { hit = sc; best = rows; } });
+        window.FIN.importRows(best);
+      } catch (e) { toast('تعذر قراءة الملف'); }
+    },
+    importRows(rows) { const list = parseAccRows(rows); if (!list.length) { toast('لم أجد أعمدة «كود الحساب» و«اسم الحساب» في الملف'); return Promise.resolve(); } return importAccounts(list); },
+    jtoggle() { JF.open = !JF.open; render(); }, jh(k, v) { JF.h[k] = v; }, jl(i, k, v) { JF.lines[i][k] = v; jRecalc(); },
+    jcontact(v) { const code = String(v).split(' - ')[0].trim(), c = D.contacts.find(x => String(x.code) === code); JF.h.contactNo = code; if (c) JF.h.contactType = c.type; render(); },
+    jadd() { JF.lines.push({ acc: '', d: '', c: '', desc: '' }); render(); }, jrm(i) { JF.lines.splice(i, 1); if (JF.lines.length < 2) JF.lines.push({ acc: '', d: '', c: '', desc: '' }); render(); },
+    jnew() { jReset(); render(); },
+    jedit(no) {
+      const ls = D.journal.filter(l => String(l.entryNo) === String(no)).sort((a, b) => (a.lineNo || 0) - (b.lineNo || 0)); if (!ls.length) return; const l0 = ls[0];
+      JF.h = { date: l0.date, entryNo: String(l0.entryNo), description: l0.description || '', contactNo: l0.contactNo || '', contactType: l0.contactType || '', costCenter: l0.costCenter || '', invoiceNo: l0.invoiceNo || '' };
+      JF.lines = ls.map(l => ({ acc: l.accountCode + ' - ' + l.accountName, d: pnum(l.debit) || '', c: pnum(l.credit) || '', desc: l.lineDesc || '' })); JF.editing = String(no); JF.open = true; render();
+    },
+    async jdel(no) { if (!(await uiConfirm('حذف القيد رقم ' + no + ' بكل أسطره؟'))) return; try { await commitBatches(D.journal.filter(l => String(l.entryNo) === String(no)).map(l => b => b.delete(fb.fs.doc('journal_entries/' + l.id)))); toast('تم حذف القيد'); } catch (e) { toast('تعذر الحذف'); } },
+    async jsave() {
+      const H = JF.h, A = accMap(); if (!H.date) { toast('اكتب التاريخ'); return; } if (!String(H.entryNo).trim()) { toast('اكتب رقم القيد'); return; }
+      const ls = JF.lines.filter(l => l.acc || pnum(l.d) || pnum(l.c)); if (ls.length < 2) { toast('القيد لازم يحتوي سطرين على الأقل'); return; }
+      let td = 0, tc = 0;
+      for (const l of ls) { const a = accFrom(l.acc); if (!a) { toast('اختار حساباً فرعياً صحيحاً من القايمة: ' + (l.acc || '(فارغ)')); return; } const d = pnum(l.d), c = pnum(l.c); if ((d > 0) === (c > 0)) { toast('كل سطر لازم يكون مدين أو دائن (مش الاتنين ولا فاضي)'); return; } td += d; tc += c; }
+      if (Math.abs(td - tc) > 0.005) { toast('القيد غير متوازن: الفرق ' + fmt(Math.abs(td - tc))); return; }
+      if (!JF.editing && D.journal.some(l => String(l.entryNo) === String(H.entryNo).trim())) { toast('رقم القيد مستخدم بالفعل'); return; }
+      const no = String(H.entryNo).trim(), ops = [];
+      if (JF.editing) D.journal.filter(l => String(l.entryNo) === JF.editing).forEach(l => ops.push(b => b.delete(fb.fs.doc('journal_entries/' + l.id))));
+      ls.forEach((l, i) => { const a = accFrom(l.acc), ref = fb.fs.collection('journal_entries').doc(); ops.push(b => b.set(ref, { entryNo: no, lineNo: i + 1, date: H.date, accountCode: a.code, accountName: a.name, debit: pnum(l.d), credit: pnum(l.c), description: l.desc || H.description || '', lineDesc: l.desc || '', contactNo: H.contactNo || '', contactType: H.contactType || '', costCenter: H.costCenter || '', invoiceNo: H.invoiceNo || '', createdAt: Date.now() })); });
+      try { await commitBatches(ops); toast('تم حفظ القيد ✔'); jReset(); JF.open = true; render(); } catch (e) { toast(e && e.code === 'permission-denied' ? 'ليس لديك صلاحية الكتابة' : 'تعذر الحفظ'); }
+    },
+    editContact(code) { contactModal(code); }, stmt(code) { stmtModal(code); },
+    async delContact(code) { if (D.journal.some(l => String(l.contactNo) === String(code))) { toast('عليها قيود، لا يمكن حذفها'); return; } if (!(await uiConfirm('حذف الجهة؟'))) return; try { await fb.fs.doc('contacts/' + code).delete(); } catch (e) { toast('تعذر الحذف'); } },
+    async note(k, v) { const map = { ...(((D.finSet || {}).notes || {}).map || {}) }; map[k] = v; try { await fb.fs.doc('fin_settings/notes').set({ map }); } catch (e) { toast('تعذر حفظ الإيضاح'); } },
+    mapIS() {
+      const cur = isKw(), m = modal(`<h2 style="font-weight:800;margin:0 0 4px">ربط بنود قائمة الدخل</h2><p style="font-size:.78rem;opacity:.8;margin:0 0 8px">لكل بند، اكتب كلمات (مفصولة بفاصلة) إذا ظهرت في «التبويب بالقائمة» أو اسم الحساب يتم تصنيف الحساب تحته.</p>${IS_DEF.map(([k, l, kw]) => `<label style="display:block;font-size:.8rem;margin-bottom:6px">${l}<input class="ax" data-isk="${k}" value="${esc((((D.finSet || {}).mapping || {}).is || {})[k] ? ((D.finSet.mapping.is[k]).join('، ')) : kw.join('، '))}"/></label>`).join('')}<div style="display:flex;gap:8px"><button class="ab" id="mpS" style="margin:0">حفظ</button><button class="ab g" id="mpC" style="margin:0">إغلاق</button></div>`);
+      m.querySelector('#mpC').onclick = () => m.close();
+      m.querySelector('#mpS').onclick = async () => { const is = {}; m.querySelectorAll('[data-isk]').forEach(i => { is[i.dataset.isk] = i.value.split(/[,،]/).map(x => x.trim()).filter(Boolean); }); try { await fb.fs.doc('fin_settings/mapping').set({ is }); m.close(); toast('تم الحفظ ✔'); } catch (e) { toast('تعذر الحفظ'); } };
+    }
+  };
+
+  function render() {
+    if (!ACC.ok || !built) return;
+    const dl1 = $('dl-wh-items'), dl2 = $('dl-wh-proj');
+    if (dl1) dl1.innerHTML = D.items.map(i => `<option value="${esc(i.code)}">${esc(i.name)}</option>`).join('');
+    if (dl2) dl2.innerHTML = D.projects.map(p => `<option value="${esc(p.code)}">${esc(p.name)}</option>`).join('');
+    const R = { whDash: rDash, whStock: rStock, whPurch: el => rMoves(el, 'whPurch', '🛒 الإضافات / المشتريات'), whIssues: el => rMoves(el, 'whIssues', '📤 المسحوبات'), whWork: rWork, whProj: rProj, whUsers: rUsers, finAccounts: rFinAccounts, finJournal: rFinJournal, finTrial: rFinTrial, finContacts: rFinContacts, finSupInv: el => rInvoices(el, 'مورد'), finCusInv: el => rInvoices(el, 'عميل'), finIS: rFinIS, finBS: rFinBS, finCF: rFinCF };
+    Object.keys(R).forEach(k => { const el = $('tab-' + k); if (el && !el.classList.contains('hidden')) { if (allowedTab(k)) { need(NEED[k]); R[k](el); } } });
+    if (window.__estRedraw) window.__estRedraw();
+  }
+})();
+
+</script>
 </body>
 </html>
