@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cost Production &amp; Project</title>
+  <title>Cost Production &amp; Project | تكاليف الإنتاج والمشروعات</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -140,16 +140,22 @@
   <header class="surface sticky top-0 z-30 border-b px-4 py-3 shadow-sm">
     <div class="max-w-[1650px] mx-auto flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center font-extrabold text-lg shadow">
-          CP
+        <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="24" height="24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 34V24M16 34V18M26 34V22M36 34V14M5 18L15 9l8 6L35 4M27 4h8v8"/></svg>
         </div>
         <div>
           <h1 class="text-sm sm:text-lg font-extrabold text-brand-600 dark:text-brand-100 leading-tight"><span dir="ltr" class="neon-wrap"><span class="neon-text">Cost Production &amp; Project</span></span></h1>
-          
+          <p class="text-[11px] opacity-70">نظام تكاليف الإنتاج والمشروعات</p>
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2 no-print">
+      <div class="flex items-center gap-2 no-print" id="hdr-bar">
+        <button id="roleBadge" type="button" class="text-xs font-bold px-3 py-1.5 rounded-lg surface hover:border-brand-500" title="اضغط لتعديل اسمك"></button>
+        <button id="btnOnline" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold surface hover:border-brand-500">المتصلون</button>
+        <span id="syncBadge" class="text-[11px] px-2 py-1.5 rounded-lg surface" role="status"></span>
+        <div class="hdr-dd">
+          <button id="btnMenu" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white" aria-haspopup="true" aria-expanded="false">☰ القائمة<i id="menuDot" hidden></i></button>
+          <div id="hdr-menu" class="surface" hidden>
         <button id="btnPrintQuote" class="px-3 py-1.5 rounded-lg text-xs font-semibold surface hover:border-brand-500 transition">
           🧾 عرض سعر للعميل
         </button>
@@ -169,6 +175,8 @@
         <button id="btnTheme" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-600 text-white hover:bg-brand-700 transition">
           🌙 / ☀️
         </button>
+          </div>
+        </div>
       </div>
     </div>
   </header>
@@ -200,7 +208,7 @@
         6. 👷 الأجور المباشرة والعمال
       </button>
       <button data-tab="laborlogs" class="tab-btn whitespace-nowrap text-right px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border border-transparent hover:border-brand-500 transition">
-        7. ⏱️ تسجيل ساعات المشاريع
+        7. ⏱️ تسجيل ساعات المنتجات
       </button>
       <button data-tab="overhead" class="tab-btn whitespace-nowrap text-right px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border border-transparent hover:border-brand-500 transition">
         8. 🏭 الأوفرهيد الشهري (مفصول)
@@ -229,92 +237,50 @@
             <label class="text-[11px] opacity-80">إلى تاريخ <input type="date" id="dTo" class="dsel"></label>
           </div>
           <div><div class="text-[11px] opacity-70 mb-1">الورش (اضغط للتصفية، ويمكن اختيار أكثر من ورشة):</div><div id="dWs" class="flex flex-wrap gap-1.5"></div></div>
-          <p class="text-[11px] opacity-60">💡 اضغط على عمود مشروع أو ورشة داخل الرسومات للتصفية. فلتر التاريخ يحدد الخامات والساعات المسجلة فقط. فلتر الورشة يقصر التكاليف على الورش المختارة، وتختفي الأرباح لأنها لا تُحسب لورشة منفردة.</p>
+          <p class="text-[11px] opacity-60">💡 اضغط على عمود منتج أو ورشة داخل الرسومات للتصفية. فلتر التاريخ يحدد الخامات والساعات المسجلة فقط. فلتر الورشة يقصر التكاليف على الورش المختارة، وتختفي الأرباح لأنها لا تُحسب لورشة منفردة.</p>
         </div>
         <div id="dKpis" class="grid grid-cols-2 lg:grid-cols-5 gap-3"></div>
         <div id="dChartsMsg" class="surface rounded-2xl p-4 text-sm hidden">تعذر تحميل مكتبة الرسوم، تأكد من الاتصال بالإنترنت. الأرقام والجدول تعمل بشكل طبيعي.</div>
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
           <div class="surface rounded-2xl p-4"><h3 class="text-xs font-bold mb-2">هيكل التكلفة</h3><div style="height:270px"><canvas id="ch1"></canvas></div></div>
-          <div class="surface rounded-2xl p-4 lg:col-span-2"><h3 class="text-xs font-bold mb-2">التكلفة والمبيعات والربح لكل مشروع</h3><div style="height:270px"><canvas id="ch2"></canvas></div></div>
+          <div class="surface rounded-2xl p-4 lg:col-span-2"><h3 class="text-xs font-bold mb-2">التكلفة والمبيعات والربح لكل منتج</h3><div style="height:270px"><canvas id="ch2"></canvas></div></div>
           <div class="surface rounded-2xl p-4"><h3 class="text-xs font-bold mb-2">التكلفة حسب الورشة</h3><div style="height:270px"><canvas id="ch3"></canvas></div></div>
           <div class="surface rounded-2xl p-4"><h3 class="text-xs font-bold mb-2">الاتجاه الشهري (خامات وأجور)</h3><div style="height:270px"><canvas id="ch4"></canvas></div></div>
           <div class="surface rounded-2xl p-4"><h3 class="text-xs font-bold mb-2">أعلى الخامات إنفاقاً</h3><div style="height:270px"><canvas id="ch5"></canvas></div></div>
           <div class="surface rounded-2xl p-4 lg:col-span-3"><h3 class="text-xs font-bold mb-2">ساعات العمل لكل عامل (أعلى 8)</h3><div style="height:240px"><canvas id="ch6"></canvas></div></div>
         </div>
-        <div class="surface rounded-2xl p-4"><h3 class="text-xs font-bold mb-2">جدول المشاريع حسب الفلاتر (اضغط على صف للتركيز عليه)</h3><div class="overflow-x-auto"><table class="data-table min-w-[900px]"><thead><tr><th>الكود</th><th>المشروع</th><th>العميل</th><th>السيلز</th><th>الكمية</th><th>التكلفة</th><th>المبيعات</th><th>الربح</th><th>الهامش</th></tr></thead><tbody id="dTable"></tbody></table></div></div>
+        <div class="surface rounded-2xl p-4"><h3 class="text-xs font-bold mb-2">جدول المنتجات حسب الفلاتر (اضغط على صف للتركيز عليه)</h3><div class="overflow-x-auto"><table class="data-table min-w-[900px]"><thead><tr><th>الكود</th><th>اسم المنتج</th><th>العميل</th><th>السيلز</th><th>الكمية</th><th>التكلفة</th><th>المبيعات</th><th>الربح</th><th>الهامش</th></tr></thead><tbody id="dTable"></tbody></table></div></div>
       </section>
 
       <section id="tab-projects" class="tab-pane space-y-4">
         <div id="kpi-container" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
 
-        <div class="surface rounded-2xl p-4">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="surface rounded-2xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="text-base font-extrabold text-brand-600">جدول المشاريع والتكلفة النهائية</h2>
-              <p class="text-xs opacity-70">التكاليف تُسحب تلقائياً من حركة المخازن، تسجيل ساعات المشاريع، أوفرهيد الورش الـ 5، والتركيب والنقل.</p>
+              <h2 class="text-base font-extrabold text-brand-600">المشاريع والتكلفة النهائية</h2>
+              <p class="text-xs opacity-70">اختر المنتج لعرض تفاصيله. التكاليف تُسحب تلقائياً من حركة المخازن وتسجيل ساعات المنتجات وأوفرهيد الورش والتركيب والنقل.</p>
             </div>
-            <button id="btnAddProject" class="px-4 py-1.5 rounded-lg bg-brand-600 text-white text-xs sm:text-sm font-bold hover:bg-brand-700">
-              + إضافة مشروع
-            </button>
+            <span data-edit><button id="btnAddProject" class="px-4 py-1.5 rounded-lg bg-brand-600 text-white text-xs sm:text-sm font-bold hover:bg-brand-700">+ إضافة مشروع</button></span>
           </div>
-          <div class="overflow-x-auto">
-            <table class="data-table min-w-[1350px]">
-              <thead>
-                <tr>
-                  <th>كود</th>
-                  <th>اسم المشروع</th>
-                  <th>العميل</th>
-                  <th>السيلز</th>
-                  <th>الكمية</th>
-                  <th>سعر البيع للوحدة</th>
-                  <th>عمولة السيلز</th>
-                  <th>استثناء أوفرهيد</th>
-                  <th>خامات/قطعة</th>
-                  <th>أجور/قطعة</th>
-                  <th>أوفرهيد الورش/قطعة</th>
-                  <th>تصنيع/قطعة</th>
-                  <th>تصنيع للكمية</th>
-                  <th>تركيب+نقل+نثرية</th>
-                  <th>بعد البيع %</th>
-                  <th>التكلفة النهائية</th>
-                  <th>صافي الربح</th>
-                  <th>سعر مقترح/وحدة</th>
-                  <th>قفل</th>
-                  <th>حذف</th>
-                </tr>
-              </thead>
-              <tbody id="projects-tbody"></tbody>
-            </table>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="pjSearch" type="search" class="input-ui" placeholder="🔍 بحث بالكود أو اسم المنتج أو العميل أو السيلز" aria-label="بحث في المشاريع"/>
+            <select id="pjSales" class="input-ui" aria-label="تصفية بالسيلز"></select>
+            <select id="pjStatus" class="input-ui" aria-label="تصفية بالحالة"><option value="">كل الحالات</option><option value="open">مفتوح</option><option value="closed">مقفل</option></select>
           </div>
+          <select id="pjSelect" class="input-ui pj-select" aria-label="اختيار المنتج"></select>
         </div>
 
-        <div class="surface rounded-2xl p-4">
-          <h3 class="text-sm font-extrabold text-brand-600 mb-2">تفصيل أوفرهيد كل ورشة على حدة للمشاريع (للقطعة الواحدة)</h3>
-          <div class="overflow-x-auto">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>كود المشروع</th>
-                  <th>اسم المشروع</th>
-                  <th>حديد</th>
-                  <th>دهان</th>
-                  <th>خشب</th>
-                  <th>فوم</th>
-                  <th>جلد</th>
-                  <th>استثناء يدوي</th>
-                  <th>إجمالي أوفرهيد الورش/قطعة</th>
-                </tr>
-              </thead>
-              <tbody id="projects-oh-breakdown"></tbody>
-            </table>
-          </div>
+        <div class="pj-layout">
+          <aside id="pj-list" class="surface rounded-2xl p-2" aria-label="قائمة المنتجات"></aside>
+          <div id="pj-detail" class="space-y-3 min-w-0" data-edit></div>
         </div>
       </section>
 
       <!-- 2. كتالوج المنتجات -->
       <section id="tab-catalog" class="tab-pane hidden space-y-4">
         <div id="cat-picker" class="surface rounded-2xl p-4"></div>
-        <div class="surface rounded-2xl p-4">
+        <div class="surface rounded-2xl p-4" data-edit>
           <div class="flex items-center justify-between mb-3">
             <h2 class="text-base font-extrabold text-brand-600">الألعاب الرئيسية</h2>
             <button id="btnAddMainGame" class="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-bold">+ إضافة لعبة رئيسية</button>
@@ -329,7 +295,7 @@
           </div>
         </div>
 
-        <div class="surface rounded-2xl p-4">
+        <div class="surface rounded-2xl p-4" data-edit>
           <div class="flex items-center justify-between mb-3">
             <h2 class="text-base font-extrabold text-brand-600">الألعاب الفرعية</h2>
             <button id="btnAddSubGame" class="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-bold">+ إضافة لعبة فرعية</button>
@@ -434,7 +400,7 @@
         <div class="surface rounded-2xl p-4">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
-              <h2 class="text-base font-extrabold text-brand-600">الخامات وحركة المخازن (صرف الخامات للمشاريع — للقطعة)</h2>
+              <h2 class="text-base font-extrabold text-brand-600">الخامات وحركة المخازن (صرف الخامات للمنتجات — للقطعة)</h2>
               <p class="text-xs opacity-70">عند كتابة كود الصنف تظهر الخامة والوحدة والسعر تلقائياً من دليل الخامات، مع إمكانية التعديل اليدوي.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -443,7 +409,7 @@
             </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
-            <select id="matFilterProject" class="input-ui"><option value="">فلتر: كل المشاريع</option></select>
+            <select id="matFilterProject" class="input-ui"><option value="">فلتر: كل المنتجات</option></select>
             <select id="matFilterGame" class="input-ui"><option value="">فلتر: كل الألعاب</option></select>
           </div>
           <div class="overflow-x-auto">
@@ -452,7 +418,8 @@
                 <tr>
                   <th>التاريخ</th>
                   <th>رقم السند</th>
-                  <th>كود المشروع</th>
+                  <th>كود المنتج</th>
+                  <th>اسم المنتج</th>
                   <th>كود اللعبة</th>
                   <th>اسم اللعبة (تلقائي)</th>
                   <th>كود الصنف</th>
@@ -521,13 +488,13 @@
         </div>
       </section>
 
-      <!-- 7. تسجيل ساعات المشاريع -->
+      <!-- 7. تسجيل ساعات المنتجات -->
       <section id="tab-laborlogs" class="tab-pane hidden space-y-4">
         <div class="surface rounded-2xl p-4">
           <div class="flex items-center justify-between mb-3">
             <div>
-              <h2 class="text-base font-extrabold text-brand-600">تسجيل ساعات المشاريع (للقطعة الواحدة)</h2>
-              <p class="text-xs opacity-70">يغذي هذا الجدول تلقائياً الأجور المباشرة للمشروع وساعات تشغيل كل ورشة للأوفرهيد المفصول.</p>
+              <h2 class="text-base font-extrabold text-brand-600">تسجيل ساعات المنتجات (للقطعة الواحدة)</h2>
+              <p class="text-xs opacity-70">يغذي هذا الجدول تلقائياً الأجور المباشرة للمنتج وساعات تشغيل كل ورشة للأوفرهيد المفصول.</p>
             </div>
             <button id="btnAddLaborLog" class="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-bold">+ تسجيل ساعات عمل</button>
           </div>
@@ -536,7 +503,8 @@
               <thead>
                 <tr>
                   <th>التاريخ</th>
-                  <th>كود المشروع</th>
+                  <th>كود المنتج</th>
+                  <th>اسم المنتج</th>
                   <th>كود اللعبة</th>
                   <th>اسم اللعبة (تلقائي)</th>
                   <th>كود العامل</th>
@@ -596,8 +564,7 @@
             <table class="data-table min-w-[1200px]">
               <thead>
                 <tr>
-                  <th>كود المشروع</th>
-                  <th>اسم المشروع</th>
+                  <th>كود واسم المنتج</th>
                   <th>كود العامل</th>
                   <th>اسم العامل (تلقائي)</th>
                   <th>ساعات اليوم</th>
@@ -906,7 +873,7 @@
       fg.innerHTML = '<option value="">كل الألعاب</option>' + allGames().map(g => `<option value="${esc(g.code)}" ${g.code===gVal?'selected':''}>${esc(g.code)} - ${esc(g.name)}</option>`).join('');
 
       const mp = document.getElementById('matFilterProject'), mpVal = mp.value;
-      mp.innerHTML = '<option value="">فلتر: كل المشاريع</option>' + state.projects.map(p => `<option value="${esc(p.code)}" ${p.code===mpVal?'selected':''}>${esc(p.code)} - ${esc(p.name)}</option>`).join('');
+      mp.innerHTML = '<option value="">فلتر: كل المنتجات</option>' + state.projects.map(p => `<option value="${esc(p.code)}" ${p.code===mpVal?'selected':''}>${esc(p.code)} - ${esc(p.name)}</option>`).join('');
 
       const mg = document.getElementById('matFilterGame'), mgVal = mg.value;
       mg.innerHTML = '<option value="">فلتر: كل الألعاب</option>' + allGames().map(g => `<option value="${esc(g.code)}" ${g.code===mgVal?'selected':''}>${esc(g.code)} - ${esc(g.name)}</option>`).join('');
@@ -931,54 +898,79 @@
       saveState();
     }
 
+    let pjIdx = 0, pjCode = null;
+    function pjFiltered() {
+      const val = id => (document.getElementById(id) || {}).value || '';
+      const qs = [val('pjSearch'), val('gSearch')].map(x => x.trim().toLowerCase()).filter(Boolean), sales = val('pjSales'), st = val('pjStatus');
+      return state.projects.map((p, i) => ({ p, i })).filter(({ p }) => {
+        const hay = `${p.code} ${p.name} ${p.client} ${p.sales}`.toLowerCase();
+        return qs.every(q => hay.includes(q)) && (!sales || String(p.sales || '') === sales) && (!st || (st === 'closed') === !!p.closed);
+      });
+    }
+    function pjResolve(list) {
+      let i = pjIdx;
+      if (!state.projects[i] || state.projects[i].code !== pjCode) { const k = state.projects.findIndex(p => p.code === pjCode); if (k >= 0) i = k; }
+      if (!list.some(x => x.i === i)) i = list.length ? list[0].i : -1;
+      if (i >= 0) { pjIdx = i; pjCode = state.projects[i].code; }
+      return i;
+    }
     function renderProjects() {
       let totSales = 0, totFinal = 0, totProfit = 0;
-      document.getElementById('projects-tbody').innerHTML = state.projects.map((p, i) => {
-        const c = calcProject(p);
-        totSales += c.totalSales; totFinal += c.finalCost; totProfit += c.netProfit;
-        const pCls = c.netProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400';
-        return `<tr>
-          <td><input class="input-ui w-14" value="${esc(p.code)}" onchange="upd('projects',${i},'code',this.value)"/></td>
-          <td><input class="input-ui min-w-[115px]" value="${esc(p.name)}" onchange="upd('projects',${i},'name',this.value)"/></td>
-          <td><input class="input-ui min-w-[100px]" value="${esc(p.client)}" onchange="upd('projects',${i},'client',this.value)"/></td>
-          <td><input class="input-ui w-20" value="${esc(p.sales)}" onchange="upd('projects',${i},'sales',this.value)"/></td>
-          <td><input type="number" min="1" class="input-ui w-14" value="${p.qty}" onchange="upd('projects',${i},'qty',this.value)"/></td>
-          <td><input type="number" class="input-ui w-20" value="${p.salePrice}" onchange="upd('projects',${i},'salePrice',this.value)"/></td>
-          <td><input type="number" class="input-ui w-16" value="${p.commission}" onchange="upd('projects',${i},'commission',this.value)"/></td>
-          <td><input type="number" step="0.05" class="input-ui w-16" value="${p.ohOverride}" onchange="upd('projects',${i},'ohOverride',this.value)"/></td>
-          <td>${fmt(c.matUnit)}</td>
-          <td>${fmt(c.laborUnit)}</td>
-          <td class="font-semibold text-brand-600">${fmt(c.ohUnit)}</td>
-          <td class="font-semibold">${fmt(c.mfgUnitCost)}</td>
-          <td class="font-semibold">${fmt(c.mfgOrderCost)}</td>
-          <td class="font-semibold text-amber-600">${fmt(c.siteTotal)}</td>
-          <td><input type="number" step="0.1" class="input-ui w-14" value="${p.afterSalesPct}" onchange="upd('projects',${i},'afterSalesPct',this.value)"/></td>
-          <td class="font-bold">${fmt(c.finalCost)}</td>
-          <td class="font-extrabold ${pCls}">${fmt(c.netProfit)}</td>
-          <td class="text-xs">${fmt(c.suggested)}<br><button onclick="applySuggested(${i})" class="text-brand-600 font-bold">تطبيق</button></td>
-          <td>${p.closed ? `<button onclick="reopenProject(${i})" class="text-amber-600 font-bold" title="مقفل بتاريخ ${esc(p.closedAt || '')}">🔒 فتح</button>` : `<button onclick="closeProject(${i})" class="text-emerald-600 font-bold">إغلاق</button>`}</td>
-          <td><button onclick="del('projects',${i})" class="text-red-500 font-bold">✕</button></td>
-        </tr>`;
-      }).join('');
-
-      document.getElementById('projects-oh-breakdown').innerHTML = state.projects.map(p => {
-        const c = calcProject(p);
-        return `<tr>
-          <td class="font-bold">${esc(p.code)}</td>
-          <td>${esc(p.name)}</td>
-          ${WORKSHOPS.map(ws => `<td>${fmt(c.wsBreakdown[ws].cost)}</td>`).join('')}
-          <td>${num(p.ohOverride)}</td>
-          <td class="font-extrabold text-brand-600">${fmt(c.ohUnit)}</td>
-        </tr>`;
-      }).join('');
-
+      const calcs = state.projects.map(p => { const c = calcProject(p); totSales += c.totalSales; totFinal += c.finalCost; totProfit += c.netProfit; return c; });
       document.getElementById('kpi-container').innerHTML = [
         { l: 'إجمالي المشاريع', v: state.projects.length, c: '' },
         { l: 'إجمالي التكلفة النهائية', v: fmt(totFinal) + ' ج', c: '' },
         { l: 'إجمالي المبيعات', v: fmt(totSales) + ' ج', c: 'text-brand-600' },
         { l: 'إجمالي صافي الربح', v: fmt(totProfit) + ' ج', c: totProfit >= 0 ? 'text-emerald-600' : 'text-red-600' }
       ].map(k => `<div class="surface rounded-2xl p-3.5 shadow-sm"><div class="text-xs opacity-70 mb-1">${k.l}</div><div class="text-xl font-extrabold ${k.c}">${k.v}</div></div>`).join('');
+
+      const sel = document.getElementById('pjSales'), cur = sel.value;
+      sel.innerHTML = '<option value="">كل السيلز</option>' + [...new Set(state.projects.map(p => String(p.sales || '')).filter(Boolean))].map(v => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
+
+      const list = pjFiltered(), idx = pjResolve(list);
+      const label = p => `${p.code} - ${p.name || 'بدون اسم'}`;
+      document.getElementById('pjSelect').innerHTML = list.map(({ p, i }) => `<option value="${i}" ${i === idx ? 'selected' : ''}>${esc(label(p))}</option>`).join('') || '<option>لا توجد نتائج</option>';
+      document.getElementById('pj-list').innerHTML = list.map(({ p, i }) => {
+        const c = calcs[i];
+        return `<button type="button" class="pj-item ${i === idx ? 'on' : ''}" onclick="pjPick(${i})" aria-pressed="${i === idx}">
+          <b>${esc(label(p))}${p.closed ? ' 🔒' : ''}</b><small>${esc(p.client || '—')} • ${esc(p.sales || '—')}</small>
+          <small>التكلفة ${fmt(c.finalCost)} • <span class="${c.netProfit >= 0 ? 'text-emerald-600' : 'text-red-600'}">الربح ${fmt(c.netProfit)}</span></small></button>`;
+      }).join('') || '<p class="text-sm opacity-60 p-3">لا توجد مشاريع مطابقة.</p>';
+      renderProjectDetail(idx, calcs[idx]);
     }
+    function renderProjectDetail(i, c) {
+      const root = document.getElementById('pj-detail'), p = state.projects[i];
+      root.inert = !!(window.__ro && window.__ro.projects);
+      if (!p) { root.innerHTML = '<div class="surface rounded-2xl p-6 text-sm opacity-70">اختر منتجاً من القائمة أو أضف مشروعاً جديداً.</div>'; return; }
+      const field = (label, f, type, attrs = '') => `<label class="pj-f"><span>${label}</span><input class="input-ui" ${type === 'n' ? 'type="number"' : ''} ${attrs} value="${esc(p[f])}" onchange="upd('projects',${i},'${f}',this.value)"/></label>`;
+      const stat = (label, v, cls = '', sub = '') => `<div class="pj-stat"><span>${label}</span><b class="${cls}">${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+      const card = (n, title, body, extra = '') => `<div class="surface rounded-2xl p-4 ${extra}"><h3 class="pj-h"><i>${n}</i>${title}</h3>${body}</div>`;
+      const wsb = c.wsBreakdown || {};
+      root.innerHTML =
+        card(1, 'البيانات الأساسية', `<div class="pj-grid">${field('الكود', 'code')}${field('اسم المنتج', 'name')}${field('اسم السيلز', 'sales')}${field('الكمية', 'qty', 'n', 'min="1"')}${field('العميل', 'client')}${field('سعر البيع للوحدة', 'salePrice', 'n')}</div>
+          ${p.closed ? `<p class="text-xs text-amber-600 font-bold mt-2">🔒 المشروع مقفل بتاريخ ${esc(p.closedAt || '')} وتكاليفه مجمدة.</p>` : ''}`) +
+        card(2, 'بنود التكلفة الأساسية (للقطعة الواحدة)', `<div class="pj-grid">${stat('الخامات', fmt(c.matUnit))}${stat('الأجور', fmt(c.laborUnit))}${stat('الأوفرهيد', fmt(c.ohUnit), 'text-brand-600')}${num(c.machUnit) ? stat('الماكينات', fmt(c.machUnit)) : ''}</div>
+          <div class="text-xs font-bold mt-3 mb-1">تفصيل أوفرهيد الورش</div>
+          <div class="pj-grid pj-ws">${WORKSHOPS.map(ws => stat(ws, fmt((wsb[ws] || {}).cost), '', fmt((wsb[ws] || {}).hours) + ' ساعة')).join('')}</div>
+          <div class="pj-grid mt-2">${field('استثناء أوفرهيد يدوي (معامل)', 'ohOverride', 'n', 'step="0.05"')}</div>`) +
+        card(3, 'خدمة ما بعد البيع', `<div class="pj-grid">${field('النسبة %', 'afterSalesPct', 'n', 'step="0.1"')}${stat('القيمة (للكمية كلها)', fmt(c.afterSales), '', 'تُحسب على التصنيع + التركيب والنقل')}</div>`) +
+        card(4, 'تكلفة التصنيع', `<div class="pj-grid">${stat('للقطعة الواحدة', fmt(c.mfgUnitCost))}${stat('للكمية كلها', fmt(c.mfgOrderCost), 'text-brand-600')}</div>`) +
+        card(5, 'النتائج النهائية والتسعير', `<div class="pj-grid">${stat('التركيب + النقل + الإدارية', fmt(c.siteTotal), 'text-amber-600', 'تشمل المصاريف النثرية للموقع')}${field('عمولة السيلز', 'commission', 'n')}${stat('التكلفة النهائية', fmt(c.finalCost) + ' ج', '', 'لا تشمل العمولة')}${stat('صافي الربح', fmt(c.netProfit) + ' ج', c.netProfit >= 0 ? 'text-emerald-600' : 'text-red-600', 'بعد خصم العمولة')}${stat('السعر المقترح للوحدة', fmt(c.suggested) + ' ج', 'text-brand-600')}</div>
+          <div class="pj-actions">
+            <button type="button" onclick="applySuggested(${i})" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-sm font-bold">✅ تطبيق السعر المقترح</button>
+            ${p.closed ? `<button type="button" onclick="reopenProject(${i})" class="px-4 py-2 rounded-xl surface text-sm font-bold text-amber-600">🔒 فتح المشروع</button>` : `<button type="button" onclick="closeProject(${i})" class="px-4 py-2 rounded-xl surface text-sm font-bold text-emerald-600">🔒 قفل المشروع</button>`}
+            <button type="button" onclick="pjDelete(${i})" class="px-4 py-2 rounded-xl surface text-sm font-bold text-red-500 pj-del">✕ حذف المشروع</button>
+          </div>`, 'pj-final');
+    }
+    window.renderProjectsView = renderProjects;
+    window.pjPick = i => { pjIdx = i; pjCode = state.projects[i].code; renderProjects(); };
+    window.pjDelete = async i => {
+      const p = state.projects[i]; if (!p || !(await uiConfirm('حذف المشروع «' + (p.name || p.code) + '»؟'))) return;
+      const k = state.projects.indexOf(p); if (k >= 0) del('projects', k);
+    };
+    document.getElementById('pjSearch').addEventListener('input', renderProjects);
+    ['pjSales', 'pjStatus'].forEach(id => document.getElementById(id).addEventListener('change', renderProjects));
+    document.getElementById('pjSelect').addEventListener('change', e => window.pjPick(+e.target.value));
 
     window.updSubMin = (i, w, v) => {
       const g = state.subGames[i]; g.wsMin = g.wsMin || {};
@@ -1112,6 +1104,7 @@
           <td><input type="date" class="input-ui w-32" value="${esc(m.date)}" onchange="upd('matMoves',${m.i},'date',this.value)"/></td>
           <td><input class="input-ui w-20" value="${esc(m.docNo || '')}" onchange="upd('matMoves',${m.i},'docNo',this.value)"/></td>
           <td><input list="dl-projects" class="input-ui w-20" value="${esc(m.projectCode)}" onchange="upd('matMoves',${m.i},'projectCode',this.value)"/></td>
+          <td class="font-semibold">${esc(getProjectName(m.projectCode) || '—')}</td>
           <td><input list="dl-games" class="input-ui w-20" value="${esc(m.gameCode)}" onchange="upd('matMoves',${m.i},'gameCode',this.value)"/></td>
           <td class="font-bold text-brand-600">${esc(getGameName(m.gameCode) || '—')}</td>
           <td><input list="dl-matcat" class="input-ui w-20 font-bold" value="${esc(m.itemCode)}" onchange="updMoveItemCode(${m.i},this.value)"/></td>
@@ -1156,6 +1149,7 @@
         return `<tr>
           <td><input type="date" class="input-ui w-32" value="${esc(l.date)}" onchange="upd('laborLogs',${i},'date',this.value)"/></td>
           <td><input list="dl-projects" class="input-ui w-20" value="${esc(l.projectCode)}" onchange="upd('laborLogs',${i},'projectCode',this.value)"/></td>
+          <td class="font-semibold">${esc(getProjectName(l.projectCode) || '—')}</td>
           <td><input list="dl-games" class="input-ui w-20" value="${esc(l.gameCode || '')}" onchange="upd('laborLogs',${i},'gameCode',this.value)"/></td>
           <td class="text-brand-600 font-semibold">${esc(getGameName(l.gameCode) || '—')}</td>
           <td><input list="dl-workers" class="input-ui w-20" value="${esc(l.workerCode)}" onchange="upd('laborLogs',${i},'workerCode',this.value)"/></td>
@@ -1218,8 +1212,7 @@
         const laborCost = dayRate * num(ins.days);
         const rowTotal = laborCost + num(ins.transport) + num(ins.petty);
         return `<tr>
-          <td><input list="dl-projects" class="input-ui w-20" value="${esc(ins.projectCode)}" onchange="upd('installations',${i},'projectCode',this.value)"/></td>
-          <td>${esc(getProjectName(ins.projectCode))}</td>
+          <td><input list="dl-projects" class="input-ui w-20" value="${esc(ins.projectCode)}" onchange="upd('installations',${i},'projectCode',this.value)"/><div class="text-xs font-bold mt-1">${esc(getProjectName(ins.projectCode) || '—')}</div></td>
           <td><input list="dl-workers" class="input-ui w-20" value="${esc(ins.workerCode)}" onchange="upd('installations',${i},'workerCode',this.value)"/></td>
           <td class="font-semibold">${w ? esc(w.name) : '—'}</td>
           <td>${w ? w.dailyHours : 0}</td>
@@ -1335,7 +1328,9 @@
 
     // أزرار الإضافة الأخرى
     safeOn('btnAddProject', 'onclick', () => {
-      state.projects.push({ code: String(state.projects.length + 1), name: 'مشروع جديد', client: '', sales: '', qty: 1, salePrice: 0, commission: 0, afterSalesPct: 1, ohOverride: 1.0 });
+      const code = String(Math.max(state.projects.length, ...state.projects.map(p => parseInt(p.code, 10) || 0)) + 1);
+      pjCode = code; pjIdx = state.projects.length; ['pjSearch', 'pjSales', 'pjStatus', 'gSearch'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+      state.projects.push({ code, name: 'منتج جديد', client: '', sales: '', qty: 1, salePrice: 0, commission: 0, afterSalesPct: 1, ohOverride: 1.0 });
       renderAll(); toast('تمت إضافة مشروع');
     });
     safeOn('btnAddMainGame', 'onclick', () => { state.mainGames.push({ code: '', name: '', hours: 0, category: 'رئيسية' }); renderAll(); });
@@ -1463,61 +1458,55 @@
     }
 
     // ===================== مُقدّر الألعاب (كتالوج المنتجات) =====================
-    let cpMain = '', cpPick = new Set(), cpShow = false, cpTol = 10;
+    let cpMain = '', cpPick = new Set();
     const cpNorm = s => String(s || '').replace(/\s+/g, '').replace(/ال/g, '').replace(/[اأإآ]/g, '').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
     function cpSubs(main) {
       if (!main) return [];
       const a = cpNorm(main.name);
       return state.subGames.filter(g => { const c = cpNorm(g.category); return c && a && (c === a || (c.length >= 3 && a.length >= 3 && (c.includes(a) || a.includes(c)))); });
     }
-    window.cpOpen = code => { cpMain = cpMain === code ? '' : code; cpPick = new Set(); cpShow = false; renderCatPicker(); };
-    window.cpToggle = code => { cpPick.has(code) ? cpPick.delete(code) : cpPick.add(code); cpShow = false; renderCatPicker(); };
-    window.cpAll = on => { cpPick = new Set(on ? cpSubs(state.mainGames.find(g => g.code === cpMain)).map(g => g.code) : []); cpShow = false; renderCatPicker(); };
-    window.cpOk = () => { cpShow = true; renderCatPicker(); };
-    window.cpTolSet = v => { cpTol = Math.max(0, num(v)); renderCatPicker(); };
-    function cpEstimate(picked) {
-      const tol = cpTol / 100, noBom = [], avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
-      let mats = 0;
-      picked.forEach(g => { const rows = state.bom.filter(b => String(b.gameCode) === String(g.code)); if (!rows.length) noBom.push(g.name); rows.forEach(b => { const it = getMatItem(b.matCode); if (it) mats += num(b.qty) * num(it.price); }); });
-      const allLab = avg(state.mfgCodes.map(m => mfgRate(m.code)).filter(r => r > 0));
-      const allOh = avg(WORKSHOPS.map(ws => getWorkshopOhInfo(ws).rate).filter(r => r > 0));
-      const parts = SUB_WS.map(([w, label]) => {
-        const mins = picked.reduce((a, g) => a + num((g.wsMin || {})[w]), 0), h = mins / 60;
-        const lr = avg(state.mfgCodes.filter(m => m.workshop === w).map(m => mfgRate(m.code)).filter(r => r > 0)) || allLab;
-        const or = getWorkshopOhInfo(w).rate || allOh;
-        return { w, label, h, mins, labor: h * lr, oh: h * or };
+    window.cpOpen = code => { cpMain = cpMain === code ? '' : code; cpPick = new Set(); renderCatPicker(); };
+    window.cpToggle = code => { cpPick.has(code) ? cpPick.delete(code) : cpPick.add(code); renderCatPicker(); };
+    window.cpAll = on => { cpPick = new Set(on ? cpSubs(state.mainGames.find(g => g.code === cpMain)).map(g => g.code) : []); renderCatPicker(); };
+    // المتوسط التاريخي للعبة الفرعية: (خامات + أجور + أوفرهيد) فقط، لكل منتج سُجّلت عليه، ثم متوسط المنتجات.
+    // لا يدخل فيه النقل ولا التركيب ولا النثرية ولا بعد البيع ولا العمولة ولا الماكينات.
+    function gameHistory(code) {
+      const norm = v => String(v ?? '').trim().toLowerCase(), key = norm(code), recs = new Map();
+      const rec = pc => {
+        let r = recs.get(pc);
+        if (!r) { const p = state.projects.find(x => String(x.code).trim() === pc);
+          r = { cost: 0, hours: 0, div: cfg().qtyMode === 'total' && p ? Math.max(1, num(p.qty)) : 1, ov: p && num(p.ohOverride) > 0 ? num(p.ohOverride) : 1 }; recs.set(pc, r); }
+        return r;
+      };
+      if (!key) return { cost: null, hours: null };
+      state.matMoves.forEach(m => { const pc = String(m.projectCode || '').trim(); if (!pc || norm(m.gameCode) !== key) return; const r = rec(pc); r.cost += num(m.qty) * num(m.unitPrice) / r.div; });
+      state.laborLogs.forEach(l => {
+        const pc = String(l.projectCode || '').trim(); if (!pc || norm(l.gameCode) !== key) return;
+        const r = rec(pc), h = num(l.hours) / r.div, w = getWorker(l.workerCode);
+        const oh = w && WORKSHOPS.includes(w.workshop) ? h * getWorkshopOhInfo(w.workshop).rate * r.ov : 0;
+        r.hours += h; r.cost += h * mfgRate(l.mfgCode, l.workerCode) + oh;
       });
-      const othM = picked.reduce((a, g) => a + num(g.otherMin), 0), oth = othM / 60;
-      if (oth) parts.push({ w: '__o', label: 'غير موزّعة', h: oth, mins: othM, labor: oth * allLab, oh: oth * allOh });
-      const hours = parts.reduce((a, x) => a + x.h, 0), labor = parts.reduce((a, x) => a + x.labor, 0), oh = parts.reduce((a, x) => a + x.oh, 0), cost = mats + labor + oh;
-      const tm = Math.min(90, Math.max(0, num(cfg().targetMargin))) / 100;
-      const wsHtml = `<div class="flex flex-wrap gap-2 mb-3">${parts.filter(x => x.h > 0).map(x => `<div class="rounded-xl px-3 py-1.5 text-xs surface border" style="border-color:var(--bd)"><b>${x.label}</b><br>${durLabel(x.mins)} • ${fmt(x.labor + x.oh)} ج</div>`).join('') || '<span class="text-xs opacity-60">لا توجد ساعات مسجلة للألعاب المختارة</span>'}</div>`;
-      return { totalMin: parts.reduce((a, x) => a + x.mins, 0), hours, lo: hours * (1 - tol), hi: hours * (1 + tol), mats, labor, oh, cost, price: cost / (1 - tm), tm, labRate: hours ? labor / hours : 0, ohRate: hours ? oh / hours : 0, noBom, wsHtml };
+      const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null, all = [...recs.values()];
+      return { cost: avg(all.map(r => r.cost)), hours: avg(all.map(r => r.hours).filter(h => h > 0)) };
     }
     function renderCatPicker() {
       const root = document.getElementById('cat-picker'); if (!root) return;
       const main = state.mainGames.find(g => g.code === cpMain), subs = cpSubs(main);
-      const chips = state.mainGames.map(g => { const n = cpSubs(g).length, on = g.code === cpMain;
-        return `<button onclick="cpOpen('${esc(g.code)}')" class="px-4 py-2 rounded-xl text-sm font-bold border transition ${on ? 'bg-brand-600 text-white border-transparent' : 'surface hover:border-brand-500'}">${esc(g.name)} <span class="text-[11px] opacity-80">(${n})</span></button>`; }).join('');
       let body = '<p class="text-xs opacity-70">اضغط على لعبة رئيسية عشان تظهر ألعابها الفرعية.</p>';
       if (main) {
         const picked = subs.filter(g => cpPick.has(g.code));
-        body = subs.length ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">${subs.map(g => `<label class="flex items-center gap-3 px-3 py-2 rounded-xl border cursor-pointer hover:border-brand-500" style="border-color:var(--bd)"><input type="checkbox" class="cp-box" ${cpPick.has(g.code) ? 'checked' : ''} onchange="cpToggle('${esc(g.code)}')"/><span class="font-bold flex-1">${esc(g.name)}</span><span class="text-xs opacity-70">${durLabel(g.totalMin)}</span></label>`).join('')}</div>
-          <div class="flex flex-wrap items-center gap-2"><button onclick="cpAll(true)" class="px-3 py-1.5 rounded-lg text-xs font-bold surface hover:border-brand-500">تحديد الكل</button><button onclick="cpAll(false)" class="px-3 py-1.5 rounded-lg text-xs font-bold surface hover:border-brand-500">إلغاء التحديد</button>
-          <label class="text-xs opacity-80">هامش التقدير ± <input type="number" class="input-ui w-16" value="${cpTol}" onchange="cpTolSet(this.value)"/> %</label>
-          <button onclick="cpOk()" class="px-6 py-2 rounded-xl bg-brand-600 text-white text-sm font-extrabold">✅ اوك</button></div>`
+        body = subs.length ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">${subs.map(g => `<label class="flex items-center gap-3 px-3 py-2 rounded-xl border cursor-pointer hover:border-brand-500" style="border-color:var(--bd)"><input type="checkbox" class="cp-box" ${cpPick.has(g.code) ? 'checked' : ''} onchange="cpToggle('${esc(g.code)}')"/><span class="font-bold flex-1">${esc(g.name)}</span></label>`).join('')}</div>
+          <div class="flex flex-wrap gap-2"><button onclick="cpAll(true)" class="px-3 py-1.5 rounded-lg text-xs font-bold surface hover:border-brand-500">تحديد الكل</button><button onclick="cpAll(false)" class="px-3 py-1.5 rounded-lg text-xs font-bold surface hover:border-brand-500">إلغاء التحديد</button></div>`
           : `<p class="text-sm">ما فيش ألعاب فرعية تصنيفها «${esc(main.name)}». اكتب «${esc(main.name)}» في خانة التصنيف في جدول الألعاب الفرعية تحت.</p>`;
-        if (cpShow) {
-          if (!picked.length) body += '<p class="text-sm mt-3 text-amber-600 font-bold">اختار لعبة فرعية واحدة على الأقل ثم اضغط اوك.</p>';
-          else { const e = cpEstimate(picked), L = (a, v, c = '') => `<div class="flex justify-between gap-3 py-1 border-b border-dashed" style="border-color:var(--bd)"><span>${a}</span><b class="${c}">${v}</b></div>`;
-            body += `<div class="mt-4 rounded-2xl p-4 border-2 border-brand-500"><div class="text-base font-extrabold mb-1">${esc(main.name)} (${picked.length} ${picked.length === 1 ? 'لعبة' : 'ألعاب'}) هتاخد تقريباً <span class="text-brand-600">${durLabel(e.totalMin)}</span></div>
-              <div class="text-xs opacity-80 mb-3">يعني من ${durLabel(Math.round(e.lo * 60))} لـ ${durLabel(Math.round(e.hi * 60))}، وحوالي ${fmt(e.hours / 8)} يوم عمل (لو 8 ساعات في اليوم).</div>
-              ${e.wsHtml}<div class="text-sm">${L('خامات (من سجل الخامات)', fmt(e.mats) + ' ج')}${L('أجور (حسب سعر ساعة كل ورشة)', fmt(e.labor) + ' ج')}${L('أوفرهيد (حسب معدل كل ورشة)', fmt(e.oh) + ' ج')}${L('التكلفة التقديرية', fmt(e.cost) + ' ج', 'text-brand-600')}${L('سعر بيع مقترح (هامش ' + Math.round(e.tm * 100) + '%)', fmt(e.price) + ' ج', 'text-emerald-600')}</div>
-              ${e.noBom.length ? `<p class="text-[11px] text-amber-600 mt-2">⚠️ مفيش خامات متسجلة في «2. سجل الخامات» لـ: ${e.noBom.map(esc).join('، ')}، فالخامات ممكن تكون أقل من الحقيقي.</p>` : ''}
-              <p class="text-[11px] opacity-60 mt-2">تقدير تقريبي مبني على ساعات كل لعبة فرعية ومتوسط تكلفة الساعة والأوفرهيد.</p></div>`; }
+        if (picked.length) {
+          const hs = picked.map(g => ({ g, ...gameHistory(g.code) }));
+          const total = k => hs.some(x => x[k] !== null) ? hs.reduce((a, x) => a + (x[k] || 0), 0) : null;
+          const hours = total('hours'), cost = total('cost'), missing = hs.filter(x => x.cost === null || x.hours === null).map(x => x.g.name);
+          body += `<div class="cp-result" aria-live="polite"><div><span>إجمالي الساعات التقديرية</span><b id="cpHours">${hours === null ? '—' : durLabel(hours * 60)}</b></div><div><span>إجمالي التكلفة التقديرية</span><b id="cpCost">${cost === null ? '—' : fmt(cost) + ' ج'}</b></div></div>
+            ${missing.length ? `<p class="text-[11px] text-amber-600 mt-2">⚠️ السجل ناقص لـ: ${missing.map(esc).join('، ')}، فالإجمالي ممكن يكون أقل من الحقيقي.</p>` : ''}`;
         }
       }
-      root.innerHTML = `<h2 class="text-base font-extrabold text-brand-600 mb-1">🎯 تقدير وقت وتكلفة لعبة - محاكي التكلفة التفاعلي</h2><p class="text-[11px] opacity-70 mb-3">اختار اللعبة الرئيسية، ثم علّم على الألعاب الفرعية اللي هتتعمل، واضغط اوك.</p><div class="flex flex-wrap gap-2 mb-3">${chips}</div>${catCards()}${body}`;
+      root.innerHTML = `<h2 class="text-base font-extrabold text-brand-600 mb-3">🎯 تقدير وقت وتكلفة لعبة</h2>${catCards()}${body}`;
     }
 
     // ----- كروت الكتالوج (الصورة اختيارية ومحفوظة مع اللعبة) -----
@@ -1532,7 +1521,7 @@
     }
     function catCards() {
       return `<div class="cat-grid">${state.mainGames.map((g, i) => { const subs = cpSubs(g), ws = SUB_WS.filter(([w]) => subs.some(x => num((x.wsMin || {})[w]) > 0)).length;
-        return `<div class="cat-card ${g.code === cpMain ? 'on' : ''}" onclick="cpOpen('${esc(g.code)}')"><div class="cat-pic">${/^data:image\//.test(g.img || '') ? `<img src="${esc(g.img)}" alt=""/>` : catArt(g)}<label class="cat-up" onclick="event.stopPropagation()" title="رفع صورة">📷<input type="file" accept="image/*" hidden onchange="catImg(${i},this)"/></label></div><div class="cat-info"><b>${esc(g.name)}</b><span class="pill ok">نشط${g.category ? ' - ' + esc(g.category) : ''}</span><small>${esc(g.code)} | الإنتاج: ${ws} ورش • فرعية: ${subs.length}</small></div></div>`; }).join('')}</div>`;
+        return `<div class="cat-card ${g.code === cpMain ? 'on' : ''}" onclick="cpOpen('${esc(g.code)}')"><div class="cat-pic">${/^data:image\//.test(g.img || '') ? `<img src="${esc(g.img)}" alt=""/>` : catArt(g)}${window.__ro && window.__ro.catalog ? '' : `<label class="cat-up" onclick="event.stopPropagation()" title="رفع صورة">📷<input type="file" accept="image/*" hidden onchange="catImg(${i},this)"/></label>`}</div><div class="cat-info"><b>${esc(g.name)}</b><span class="pill ok">نشط${g.category ? ' - ' + esc(g.category) : ''}</span><small>${esc(g.code)} | الإنتاج: ${ws} ورش • فرعية: ${subs.length}</small></div></div>`; }).join('')}</div>`;
     }
     window.catImg = (i, inp) => {
       const f = inp.files && inp.files[0]; if (!f) return;
@@ -1599,7 +1588,7 @@
         <div class="surface rounded-2xl p-4"><div class="flex flex-wrap items-center gap-2 mb-3"><h2 class="font-extrabold text-sm sm:text-base ml-auto">🔧 بند العدة والمعدات (العدد اليدوية)</h2>${window.__isAdmin && window.__isAdmin() ? '<button class="px-3 py-1.5 rounded-lg text-xs font-bold surface" onclick="WHX.colsMgr(\'tools\')">⚙️ إدارة الأعمدة</button>' : ''}<button class="px-3 py-1.5 rounded-lg text-xs font-bold surface hover:border-brand-500" onclick="exportTools()">📤 تصدير Excel</button><button class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white" onclick="addTool()">+ إضافة عدة</button></div>
         <div class="flex flex-wrap gap-2 mb-3">${chips.map(c => `<button class="chip ${toolFilter === c[0] ? 'on' : ''}" onclick="toolFlt('${c[0]}')">${c[1]} (${c[2]})</button>`).join('')}</div>
         <div class="overflow-x-auto"><table class="data-table min-w-[1200px]"><thead><tr>${cols.map(c => `<th>${esc(c[1])}</th>`).join('')}<th>حذف</th></tr></thead><tbody>${rows || `<tr><td colspan="${cols.length + 1}" style="text-align:center;opacity:.6">لا توجد عدد. اضغط «+ إضافة عدة».</td></tr>`}</tbody></table></div>
-        <p class="text-[11px] opacity-60 mt-2">الإجمالي = الكمية × السعر. الإهلاك الشهري = الإجمالي ÷ العمر الافتراضي بالشهور. الأرقام بتتزامن مع باقي صفحات كوست برودكشن.</p></div>`;
+        <p class="text-[11px] opacity-60 mt-2">الإجمالي = الكمية × السعر. الإهلاك الشهري = الإجمالي ÷ العمر الافتراضي بالشهور. الأرقام بتتزامن مع باقي صفحات Cost Production & Project.</p></div>`;
     }
     window.renderTools = renderTools;
 
@@ -1735,7 +1724,7 @@
       function mk(id, cfg) { const el = $(id); if (!el) return; if (ch[id]) ch[id].destroy(); ch[id] = new Chart(el, cfg); }
       function render(force) {
         if (!force && !visible()) return;
-        fillSel('dProject', 'كل المشاريع', state.projects.map(p => [p.code, p.code + ' - ' + p.name]), 'project');
+        fillSel('dProject', 'كل المنتجات', state.projects.map(p => [p.code, p.code + ' - ' + p.name]), 'project');
         fillSel('dClient', 'كل العملاء', [...new Set(state.projects.map(p => p.client).filter(Boolean))].map(x => [x, x]), 'client');
         fillSel('dSales', 'كل السيلز', [...new Set(state.projects.map(p => p.sales).filter(Boolean))].map(x => [x, x]), 'sales');
         $('dFrom').value = DASH.from; $('dTo').value = DASH.to;
@@ -1743,7 +1732,7 @@
         const d = data(), R = d.rows, sum = k => R.reduce((a, r) => a + num(r[k]), 0);
         const sales = sum('sale'), profit = d.wsActive ? null : sum('profit');
         const kp = [
-          ['عدد المشاريع', R.length, ''], ['المبيعات', d.wsActive ? '—' : f0(sales), C.sale], ['التكلفة الإجمالية', f0(sum('cost')), C.as],
+          ['عدد المنتجات', R.length, ''], ['المبيعات', d.wsActive ? '—' : f0(sales), C.sale], ['التكلفة الإجمالية', f0(sum('cost')), C.as],
           ['صافي الربح', profit === null ? '—' : f0(profit), profit >= 0 ? C.profit : C.as], ['هامش الربح', profit === null || !sales ? '—' : (profit / sales * 100).toFixed(1) + '%', C.profit],
           ['الخامات', f0(sum('mat')), C.mat], ['الأجور المباشرة', f0(sum('lab')), C.lab], ['الأوفرهيد', f0(sum('oh')), C.oh],
           ['التركيب والنقل', f0(sum('site')), C.site], ['ساعات العمل', f0(sum('hrs')), '']
@@ -1870,8 +1859,8 @@
       }
       function dashWb() {
         const { d, DASH } = window.__dashData(), wb = XLSX.utils.book_new();
-        const f = [['المشروع', DASH.project || 'الكل'], ['العميل', DASH.client || 'الكل'], ['السيلز', DASH.sales || 'الكل'], ['من تاريخ', DASH.from || '—'], ['إلى تاريخ', DASH.to || '—'], ['الورش', DASH.ws.size ? [...DASH.ws].join('، ') : 'الكل'], ['تاريخ التصدير', today()]];
-        const h = ['كود', 'المشروع', 'العميل', 'السيلز', 'الكمية', 'خامات', 'أجور', 'أوفرهيد', 'تركيب ونقل', 'خدمة بعد البيع', 'التكلفة', 'المبيعات', 'الربح', 'الهامش %', 'ساعات'];
+        const f = [['اسم المنتج', DASH.project || 'الكل'], ['العميل', DASH.client || 'الكل'], ['السيلز', DASH.sales || 'الكل'], ['من تاريخ', DASH.from || '—'], ['إلى تاريخ', DASH.to || '—'], ['الورش', DASH.ws.size ? [...DASH.ws].join('، ') : 'الكل'], ['تاريخ التصدير', today()]];
+        const h = ['كود', 'اسم المنتج', 'العميل', 'السيلز', 'الكمية', 'خامات', 'أجور', 'أوفرهيد', 'تركيب ونقل', 'خدمة بعد البيع', 'التكلفة', 'المبيعات', 'الربح', 'الهامش %', 'ساعات'];
         const rows = d.rows.map(r => [r.code, r.name, r.client, r.sales, r.qty, r2(r.mat), r2(r.lab), r2(r.oh), r2(r.site), r2(r.as), r2(r.cost), d.wsActive ? '' : r2(r.sale), r.profit === null ? '' : r2(r.profit), r.profit === null || !r.sale ? '' : r2(r.profit / r.sale * 100), r2(r.hrs)]);
         XLSX.utils.book_append_sheet(wb, sheet(['الفلتر', 'القيمة'], f, [18, 40]), 'الفلاتر');
         XLSX.utils.book_append_sheet(wb, sheet(h, addTotal(h, rows, [4, 5, 6, 7, 8, 9, 10, 11, 12, 14]), [8, 22, 18, 12]), 'المشاريع');
@@ -1888,7 +1877,7 @@
         if (kind === 'dash') { await save(dashWb(), 'Dashboard-' + today() + '.xlsx'); return; }
         add(projectsSheet(), 'ملخص المشاريع');
         if (kind === 'full') {
-          add(movesSheet(), 'حركة المخازن'); add(logsSheet(), 'ساعات المشاريع'); add(ohSheet(), 'الأوفرهيد'); add(siteSheet(), 'التركيب والنقل');
+          add(movesSheet(), 'حركة المخازن'); add(logsSheet(), 'ساعات المنتجات'); add(ohSheet(), 'الأوفرهيد'); add(siteSheet(), 'التركيب والنقل');
           add(staffSheet(), 'العمال'); add(codesSheet(), 'أكواد التصنيع'); add(utilSheet(), 'استغلال الورش'); add(estSheet(), 'تقدير مقابل فعلي'); add(settingsSheet(), 'الإعدادات');
         }
         await save(wb, (kind === 'full' ? 'Cost-Full-Report-' : 'Cost-Projects-') + today() + '.xlsx');
@@ -1925,7 +1914,7 @@
       st.textContent = '.tab-btn{display:flex!important;align-items:center;gap:10px;transition:all .2s}.nico{flex:none;width:32px;height:32px;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;background:rgba(16,185,129,.13);color:var(--pr);transition:all .25s}.nico svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.tab-btn:hover{box-shadow:0 0 16px rgba(16,185,129,.35);transform:translateY(-1px)}.tab-btn:not(.active):hover .nico{background:var(--pr);color:#fff;transform:scale(1.12) rotate(-5deg);box-shadow:0 0 0 3px rgba(16,185,129,.22),0 0 18px 4px rgba(16,185,129,.65)}.tab-btn.active .nico{background:rgba(255,255,255,.25);color:#fff}.tab-btn.active:hover .nico{transform:scale(1.1)}header .no-print button{transition:all .2s}header .no-print button:hover{box-shadow:0 0 16px rgba(16,185,129,.55);transform:translateY(-1px)}';
       document.head.appendChild(st);
       const nav = document.querySelector('.tab-btn').parentElement;
-      [['catalog', '1. كتالوج المنتجات'], ['bom', '2. سجل الخامات'], ['matcatalog', '3. دليل الأصناف والخامات'], ['materials', '4. الخامات وحركة المخزن'], ['laborlogs', '5. تسجيل ساعات المشاريع'], ['overhead', '6. الأوفرهيد الشهري'], ['install', '7. التركيب والنقل'], ['projects', '8. المشاريع والتكلفة النهائية'], ['workers', '9. الأجور المباشرة والعمال'], ['dashboard', '10. الداشبورد'], ['review', '11. المراجعة والإعدادات']]
+      [['catalog', '1. كتالوج المنتجات'], ['bom', '2. سجل الخامات'], ['matcatalog', '3. دليل الأصناف والخامات'], ['materials', '4. الخامات وحركة المخزن'], ['laborlogs', '5. تسجيل ساعات المنتجات'], ['overhead', '6. الأوفرهيد الشهري'], ['install', '7. التركيب والنقل'], ['projects', '8. المشاريع والتكلفة النهائية'], ['workers', '9. الأجور المباشرة والعمال'], ['dashboard', '10. الداشبورد'], ['review', '11. المراجعة والإعدادات']]
         .forEach(([k, l]) => { const b = nav.querySelector('[data-tab="' + k + '"]'); if (b) { b.textContent = l; nav.appendChild(b); } });
       setTimeout(() => { const f = nav.querySelector('[data-tab="catalog"]'); if (f) f.click(); }, 0);
       document.querySelectorAll('.tab-btn').forEach(b => {
@@ -1933,6 +1922,58 @@
         const txt = raw.replace(/^(\d+\.\s*)?[\p{Extended_Pictographic}\uFE0F\u200d]+\s*/u, '$1');
         b.innerHTML = '<span class="nico"><svg viewBox="0 0 24 24">' + (IC[b.dataset.tab] || '') + '</svg></span><span>' + esc(txt) + '</span>';
       });
+    })();
+
+    // ===================== دمج التعديلات (ثلاثي: الأساس / المحلي / السحابة) =====================
+    // يُستخدم فقط عند رفع تعديلات محلية بينما تغيّرت نفس البيانات من جهاز آخر، حتى لا يمسح أحدهما الآخر.
+    const ArcMerge = (() => {
+      const stable = v => Array.isArray(v) ? '[' + v.map(stable).join(',') + ']' : (v && typeof v === 'object') ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}' : String(JSON.stringify(v));
+      const eq = (a, b) => stable(a) === stable(b);
+      const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+      function merge(base, local, remote) {
+        if (eq(local, base)) return remote;
+        if (eq(remote, base) || eq(local, remote)) return local;
+        if (local === undefined) return remote;
+        if (remote === undefined) return local;
+        if (Array.isArray(local) && Array.isArray(remote)) return list(Array.isArray(base) ? base : [], local, remote);
+        if (isObj(local) && isObj(remote)) {
+          const b = isObj(base) ? base : {}, out = {};
+          new Set([...Object.keys(remote), ...Object.keys(local)]).forEach(k => { const v = merge(b[k], local[k], remote[k]); if (v !== undefined) out[k] = v; });
+          return out;
+        }
+        return local;
+      }
+      function keyOf(lists) {
+        return ['code', 'docNo'].find(f => lists.every(l => { const ks = l.map(x => isObj(x) ? String(x[f] ?? '') : ''); return ks.every(Boolean) && new Set(ks).size === ks.length; }));
+      }
+      function list(base, local, remote) {
+        const f = keyOf([base, local, remote]);
+        if (f) {
+          const map = l => new Map(l.map(x => [String(x[f]), x])), B = map(base), L = map(local), R = map(remote), out = [];
+          new Set([...R.keys(), ...L.keys()]).forEach(k => {
+            const b = B.get(k), l = L.get(k), r = R.get(k);
+            if (!b && l && r) { out.push(r); if (!eq(l, r)) out.push(l); return; }   // إضافتان بنفس الكود من جهازين: نحتفظ بالاثنين
+            const v = merge(b, l, r); if (v !== undefined) out.push(v);
+          });
+          return out;
+        }
+        const out = remote.slice(), find = x => out.findIndex(y => eq(x, y));
+        const minus = (a, b) => { const pool = b.map(stable); return a.map((x, i) => ({ x, i })).filter(o => { const j = pool.indexOf(stable(o.x)); if (j < 0) return true; pool.splice(j, 1); return false; }); };
+        const gone = minus(base, local), came = minus(local, base);
+        gone.forEach(g => {
+          const c = base.length === local.length ? came.findIndex(o => o.i === g.i) : -1, j = find(g.x);
+          if (c >= 0) { const edit = came.splice(c, 1)[0].x; if (j >= 0) out[j] = edit; else if (out[g.i] !== undefined && !base.some(b => eq(b, out[g.i]))) out[g.i] = edit; else out.push(edit); }
+          else if (j >= 0) out.splice(j, 1);
+        });
+        came.forEach(o => out.push(o.x));
+        return out;
+      }
+      function json(base, local, remote) {
+        if (remote == null || remote === base || remote === local) return local;
+        const parse = j => j == null ? undefined : JSON.parse(j);
+        return JSON.stringify(merge(parse(base), parse(local), parse(remote)));
+      }
+      return { json, merge };
     })();
 
     // ===================== Firebase: تسجيل الدخول + المزامنة بين الأجهزة =====================
@@ -1946,7 +1987,8 @@
         appId: "1:221714845809:web:541b9c3be8a7672c4ecbd0"
       };
       const $ = id => document.getElementById(id), SE = 'arc_epoch';
-      let user = null, unsub = [], lastSaved = {}, mine = new Set(), pushT = null, pendingRemote = null, fs = null, auth = null;
+      let user = null, unsub = [], lastSaved = {}, mine = new Set(), pushT = null, fs = null, auth = null;
+      let stash = {}, ready = false, writable = false, flushing = false, fsPending = false, syncErr = '', persisted = true;
       const css = document.createElement('style');
       css.textContent = '.ax{width:100%;padding:9px 10px;margin-bottom:8px;border:1px solid var(--bd);border-radius:10px;background:var(--in);color:var(--tx);font:inherit}.ab{width:100%;padding:10px;border-radius:10px;background:var(--pr);color:#fff;font-weight:700;border:0;cursor:pointer;font:inherit;margin-top:4px}.ab.g{background:transparent;color:var(--tx);border:1px solid var(--bd)}.aov{position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px}.acard{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:22px;width:100%;max-width:380px;box-shadow:0 10px 30px rgba(0,0,0,.15)}' ;
       document.head.appendChild(css);
@@ -1961,7 +2003,20 @@
       $('cMsg').textContent = 'تغيير كلمة المرور. البريد الإلكتروني هو اسم الدخول ولا يتغير من هنا.';
       const msg = (t, bad) => { const m = $('aMsg'); m.textContent = t; m.style.color = bad ? '#d64545' : ''; };
       const cmsg = (t, ok) => { const m = $('cMsg'); m.textContent = t; m.style.color = ok ? '#1f9d63' : '#d64545'; };
-      function badge(err) { const b = $('syncBadge'); if (b) b.textContent = err ? '⚠️ ' + err : '☁️ متزامن'; }
+      const BASE_KEY = 'arc_synced_v1';
+      const qKey = () => 'arc_sync_queue_v1_' + (user ? user.uid : '');
+      const loadQ = () => { try { return JSON.parse(localStorage.getItem(qKey())) || {}; } catch { return {}; } };
+      const hasQ = () => !!user && Object.keys(loadQ()).length > 0;
+      let quotaWarned = false;
+      function store(k, v) { try { localStorage.setItem(k, v); } catch { if (!quotaWarned) { quotaWarned = true; toast('⚠️ مساحة التخزين المحلية ممتلئة، لا تغلق الصفحة قبل المزامنة'); } } }
+      const saveQ = q => store(qKey(), JSON.stringify(q));
+      const saveBase = () => { if (user) store(BASE_KEY, JSON.stringify({ uid: user.uid, data: lastSaved })); };
+      function badge(err) {
+        if (err !== undefined) syncErr = err;
+        const b = $('syncBadge'); if (!b) return;
+        const txt = !navigator.onLine ? '⚠️ أوفلاين (محفوظ محلياً)' : syncErr ? '⚠️ ' + syncErr : (hasQ() || fsPending) ? '☁️ جاري المزامنة...' : '☁️ متزامن';
+        if (b.dataset.t !== txt) { b.dataset.t = txt; b.textContent = txt; }
+      }
       const em = c => ({ 'auth/invalid-credential': 'البريد أو كلمة المرور غير صحيحة.', 'auth/wrong-password': 'البريد أو كلمة المرور غير صحيحة.', 'auth/user-not-found': 'البريد أو كلمة المرور غير صحيحة.', 'auth/invalid-email': 'صيغة البريد الإلكتروني غير صحيحة.', 'auth/too-many-requests': 'محاولات كثيرة. انتظر قليلاً ثم حاول مرة أخرى.', 'auth/network-request-failed': 'لا يوجد اتصال بالإنترنت.', 'auth/requires-recent-login': 'سجّل الدخول من جديد ثم أعد المحاولة.', 'auth/weak-password': 'كلمة المرور ضعيفة (6 أحرف على الأقل).' }[c] || 'تعذر تنفيذ العملية.');
       ov.style.display = 'flex'; msg('جاري التحقق...');
       if (typeof firebase === 'undefined') { msg('تعذر تحميل Firebase. تأكد من الاتصال بالإنترنت ثم أعد تحميل الصفحة.', 1); $('aGo').disabled = true; return; }
@@ -1969,7 +2024,28 @@
       auth = firebase.auth(); fs = firebase.firestore();
       window.__fb = { auth, fs, cfg: FIREBASE_CONFIG };
       fs.settings({ experimentalForceLongPolling: true, ignoreUndefinedProperties: true });
-      fs.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+      fs.enablePersistence({ synchronizeTabs: true }).catch(() => { persisted = false; });
+
+      // بدون إنترنت: Firestore يحفظ الكتابة في طابوره المحلي لكنه لا يُنهي الـ Promise إلا بعد رد السيرفر،
+      // فنُنهيه فوراً حتى لا تتوقف النوافذ وأزرار الحفظ (المخازن والحسابات).
+      (function offlineSafeWrites() {
+        const F = firebase.firestore, D = F.DocumentReference.prototype, C = F.CollectionReference.prototype, rawSet = D.set;
+        const settle = (p, value) => new Promise((res, rej) => {
+          let done = false;
+          const off = () => { if (!done) { done = true; fsPending = true; badge(); res(value); } };
+          p.then(v => { window.removeEventListener('offline', off); if (!done) { done = true; res(v === undefined ? value : v); } },
+            e => { window.removeEventListener('offline', off); if (!done) { done = true; rej(e); } else toast('⚠️ السيرفر رفض تعديلاً تم بدون إنترنت (راجع الصلاحيات)'); });
+          if (!navigator.onLine) off(); else window.addEventListener('offline', off, { once: true });
+        });
+        [[D, 'set'], [D, 'update'], [D, 'delete'], [F.WriteBatch.prototype, 'commit']].forEach(([proto, name]) => {
+          const orig = proto[name]; proto[name] = function (...a) { return settle(orig.apply(this, a)); };
+        });
+        const rawAdd = C.add;
+        C.add = function (data) {
+          if (navigator.onLine) return rawAdd.call(this, data);
+          const ref = this.doc(); return settle(rawSet.call(ref, data), ref);
+        };
+      })();
 
       $('aForm').onsubmit = async e => {
         e.preventDefault(); const u = $('aUser').value.trim(), p = $('aPass').value;
@@ -1990,15 +2066,19 @@
         catch (e) { const c = e && e.code; msg(c === 'auth/operation-not-allowed' ? 'دخول Google غير مفعّل في Firebase.' : c === 'auth/unauthorized-domain' ? 'هذا الدومين غير مضاف في Firebase Authentication.' : c === 'auth/popup-closed-by-user' ? 'تم إغلاق نافذة Google.' : em(c), 1); }
       };
       function addUI() {
-        const box = document.querySelector('header .no-print'); if (!box || $('btnAccount')) return;
-        box.insertAdjacentHTML('afterbegin', '<span id="syncBadge" class="text-[11px] px-2 py-1 rounded-lg surface"></span><button id="btnAccount" class="px-3 py-1.5 rounded-lg text-xs font-semibold surface hover:border-brand-500 transition">🔐 الحساب</button><button id="btnLogout" class="px-3 py-1.5 rounded-lg text-xs font-semibold surface hover:border-brand-500 transition">🚪 خروج</button><button id="btnLogoutAll" class="px-3 py-1.5 rounded-lg text-xs font-semibold surface hover:border-brand-500 transition">⛔ خروج الكل</button>');
+        const box = document.getElementById('hdr-menu'); if (!box || $('btnAccount')) return;
+        box.insertAdjacentHTML('afterbegin', '<button id="btnAccount" class="px-3 py-1.5 rounded-lg text-xs font-semibold surface hover:border-brand-500 transition">🔐 الحساب</button><button id="btnLogout" class="px-3 py-1.5 rounded-lg text-xs font-semibold surface hover:border-brand-500 transition">🚪 خروج</button><button id="btnLogoutAll" class="px-3 py-1.5 rounded-lg text-xs font-semibold surface hover:border-brand-500 transition">⛔ خروج الكل</button>');
         $('btnLogoutAll').onclick = logoutAll;
-        $('btnLogout').onclick = () => { acc.style.display = 'none'; auth.signOut(); };
+        $('btnLogout').onclick = signOutSafe;
         $('btnAccount').onclick = () => { ['cCur', 'cNew', 'cNew2'].forEach(i => $(i).value = ''); cmsg('تغيير كلمة المرور. البريد الإلكتروني هو اسم الدخول ولا يتغير من هنا.', 1); $('cMsg').style.color = ''; acc.style.display = 'flex'; };
         badge();
       }
+      async function signOutSafe() {
+        if ((hasQ() || !navigator.onLine) && !(await uiConfirm('فيه تعديلات ممكن تكون لسه ما اترفعتش. هتفضل محفوظة على الجهاز ده وتترفع لما تدخل بنفس الحساب والإنترنت شغال. تسجيل الخروج؟'))) return;
+        acc.style.display = 'none'; auth.signOut();
+      }
       $('cClose').onclick = () => acc.style.display = 'none';
-      $('cOut').onclick = () => { acc.style.display = 'none'; auth.signOut(); };
+      $('cOut').onclick = signOutSafe;
       $('cSave').onclick = async () => {
         const cp = $('cCur').value, np = $('cNew').value;
         if (!cp) return cmsg('اكتب كلمة المرور الحالية.');
@@ -2020,44 +2100,114 @@
 
       // ---------- المزامنة ----------
       const isEditing = () => /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
-      function commit(next) { state = next; try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {} renderAll(); }
+      function commit(next) { state = next; store(STORAGE_KEY, JSON.stringify(state)); renderAll(); }
+      // تطبيق بيانات وصلت من السحابة (القسم الذي له تعديل محلي لم يُرفع يُترك للدمج عند الرفع)
+      function commitStash() {
+        const keys = Object.keys(stash); if (!keys.length) return false;
+        const q = loadQ(), next = { ...state }; let changed = false;
+        keys.forEach(k => { if (q[k]) return; try { next[k] = JSON.parse(stash[k]); lastSaved[k] = stash[k]; changed = true; } catch {} });
+        stash = {}; if (changed) { saveBase(); commit(next); }
+        return changed;
+      }
       function applyDocs(docs, remote) {
-        const next = { ...state }; let changed = false;
         docs.forEach(d => {
-          const x = d.data(); if (!x || typeof x.json !== 'string') return;
-          if (mine.has(x.at) || lastSaved[d.id] === x.json) return;
-          try { next[d.id] = JSON.parse(x.json); lastSaved[d.id] = x.json; changed = true; } catch {}
+          const x = d.data(); if (!x || typeof x.json !== 'string' || mine.has(x.at)) return;
+          if (lastSaved[d.id] === x.json) delete stash[d.id]; else stash[d.id] = x.json;
         });
-        if (!changed) return;
-        if (remote && isEditing()) { pendingRemote = next; return; }
-        commit(next); if (remote) toast('تم تحديث البيانات من جهاز آخر ✔');
+        if (remote && isEditing()) return;
+        if (commitStash() && remote) toast('تم تحديث البيانات من جهاز آخر ✔');
       }
-      document.addEventListener('focusout', () => setTimeout(() => { if (pendingRemote && !isEditing()) { const n = pendingRemote; pendingRemote = null; commit(n); } }, 400));
-      async function push() {
-        if (!fs || !user) return; let n = 0;
-        for (const k of Object.keys(state)) {
-          const j = JSON.stringify(state[k]); if (lastSaved[k] === j) continue;
-          if (j.length > 240000) { toast('قسم "' + k + '" كبير جداً للمزامنة'); continue; }
+      document.addEventListener('focusout', () => setTimeout(() => { if (!isEditing() && commitStash()) toast('تم تحديث البيانات من جهاز آخر ✔'); }, 400));
+      // كل تعديل يُسجَّل فوراً في طابور محلي دائم، ثم يُرفع
+      function enqueue() {
+        if (!writable || !ready || !user) return;
+        const q = loadQ(); let dirty = false;
+        Object.keys(state).forEach(k => {
+          const j = JSON.stringify(state[k]);
+          if (q[k]) { if (q[k].json !== j) { q[k].json = j; dirty = true; } }
+          else if (lastSaved[k] !== j) { q[k] = { base: lastSaved[k] === undefined ? null : lastSaved[k], json: j }; dirty = true; }
+        });
+        if (dirty) { saveQ(q); badge(); }
+      }
+      async function flush() {
+        if (flushing || !fs || !user || !writable || !navigator.onLine) return badge();
+        flushing = true; let failed = false; const merged = {};
+        for (const k of Object.keys(loadQ())) {
+          const item = loadQ()[k]; if (!item) continue;
+          if (item.json.length > 240000) { toast('قسم "' + k + '" كبير جداً للمزامنة'); failed = true; syncErr = 'قسم كبير لم يُرفع'; continue; }
           const at = Date.now() + Math.random(); mine.add(at);
-          try { await fs.doc('arc/' + k).set({ json: j, at }); lastSaved[k] = j; n++; } catch (e) { badge('تعذر الحفظ بالسحابة'); return; }
+          try {
+            let before = null;
+            const out = await fs.runTransaction(async tx => {
+              const ref = fs.doc('arc/' + k), s = await tx.get(ref);
+              before = s.exists && typeof s.data().json === 'string' ? s.data().json : null;
+              const res = ArcMerge.json(item.base, item.json, before);
+              if (res !== before) tx.set(ref, { json: res, at });
+              return res;
+            });
+            if (window.__auditArc && before !== null && before !== out) window.__auditArc(k, before, out);
+            lastSaved[k] = out;
+            const q = loadQ();
+            if (q[k] && q[k].json === item.json) { delete q[k]; if (out !== item.json) merged[k] = out; }
+            else if (q[k]) q[k].base = item.json;
+            saveQ(q);
+          } catch (e) { failed = true; syncErr = e && e.code === 'permission-denied' ? 'تعذر الحفظ بالسحابة (الصلاحيات)' : 'في انتظار الاتصال'; break; }
         }
-        if (n) badge();
+        flushing = false; saveBase();
+        if (Object.keys(merged).length) { const next = { ...state }; Object.entries(merged).forEach(([k, j]) => { next[k] = JSON.parse(j); }); commit(next); }
+        if (!failed) { syncErr = ''; if (hasQ()) schedule(); }
+        badge();
       }
+      function schedule() { clearTimeout(pushT); pushT = setTimeout(flush, 700); }
       async function startCloud(canWrite) {
         try {
-          let inited = false;
-          unsub.push(fs.collection('arc').onSnapshot(s => {
-            if (!inited) {
-              if (s.empty) { if (s.metadata.fromCache) return; inited = true; if (canWrite && localStorage.getItem(STORAGE_KEY)) push(); }
-              else { inited = true; applyDocs(s.docs, false); }
+          writable = !!canWrite; ready = false; let first = true, havePersisted = false;
+          lastSaved = {}; stash = {};
+          try { const b = JSON.parse(localStorage.getItem(BASE_KEY)); if (b && b.uid === user.uid && localStorage.getItem(STORAGE_KEY)) { lastSaved = b.data; havePersisted = ready = true; } } catch {}
+          const q = loadQ();
+          if (Object.keys(q).length) { const next = { ...state }; Object.entries(q).forEach(([k, v]) => { try { next[k] = JSON.parse(v.json); } catch {} }); ready = true; commit(next); }
+          if (canWrite) window.__cloudPush = () => { enqueue(); schedule(); };
+          unsub.push(fs.collection('arc').onSnapshot({ includeMetadataChanges: true }, s => {
+            if (s.metadata.hasPendingWrites) return;
+            if (first) {
+              if (s.metadata.fromCache && (s.empty || havePersisted)) return;
+              first = false; const wasReady = ready; ready = true;
+              if (s.empty) { if (canWrite && localStorage.getItem(STORAGE_KEY)) { enqueue(); flush(); } }
+              else { applyDocs(s.docs, wasReady); flush(); }
               badge(); return;
             }
-            if (!s.metadata.hasPendingWrites) applyDocs(s.docs, true);
+            applyDocs(s.docs, true); badge();
           }, () => badge('انقطعت المزامنة')));
-          if (canWrite) window.__cloudPush = () => { clearTimeout(pushT); pushT = setTimeout(push, 700); };
-          badge();
+          badge(''); schedule();
         } catch (e) { badge('تعذر الاتصال بالسحابة (تحقق من صلاحيات الحساب)'); }
       }
+
+      // ---------- انقطاع وعودة الإنترنت ----------
+      let netBox = null;
+      const closeNet = () => { if (netBox) { netBox.remove(); netBox = null; } };
+      function netModal(waiting) {
+        closeNet();
+        netBox = document.createElement('div'); netBox.className = 'aov'; netBox.id = 'netModal'; netBox.setAttribute('role', 'alertdialog'); netBox.style.cssText = 'background:rgba(0,0,0,.6);z-index:10050';
+        netBox.innerHTML = '<div class="acard" style="text-align:center"><div style="font-size:2.2rem">📡</div><h2 style="font-weight:800;font-size:1.1rem;margin:4px 0 8px">' + (waiting ? 'في انتظار عودة الإنترنت' : 'انقطع الاتصال بالإنترنت') + '</h2><p style="font-size:.88rem;margin:0 0 14px">' +
+          (waiting ? 'الإدخال متوقف مؤقتاً، وهيرجع تلقائياً أول ما الاتصال يعود.' : 'هل ترغب في الاستمرار في العمل محلياً (Offline) لحين عودة الاتصال؟ تعديلاتك هتترفع تلقائياً.') +
+          (persisted ? '' : '<br><b style="color:#d97706">المتصفح لا يدعم الحفظ الدائم لبيانات المخازن والحسابات: لا تغلق الصفحة قبل عودة الاتصال.</b>') +
+          '</p><button type="button" class="ab" id="netGo">نعم، استمر في العمل محلياً</button>' + (waiting ? '' : '<button type="button" class="ab g" id="netWait">لا، انتظر عودة الاتصال</button>') + '</div>';
+        document.body.appendChild(netBox);
+        netBox.querySelector('#netGo').onclick = closeNet;
+        const w = netBox.querySelector('#netWait'); if (w) w.onclick = () => netModal(true);
+      }
+      window.addEventListener('offline', () => { if (user) netModal(false); badge(); });
+      window.addEventListener('online', () => {
+        closeNet(); syncErr = ''; if (!user) return;
+        toast('عاد الاتصال، جاري المزامنة...'); fsPending = true; badge();
+        fs.waitForPendingWrites().then(() => { fsPending = false; badge(); }, () => {});
+        flush();
+      });
+      setInterval(() => { if (user && hasQ()) flush(); }, 15000);
+      window.addEventListener('storage', e => {   // تبويب آخر على نفس الجهاز سجّل تعديلاً
+        if (!user || e.key !== qKey() || !e.newValue) return;
+        try { const next = { ...state }; let ch = false; Object.entries(JSON.parse(e.newValue)).forEach(([k, v]) => { if (JSON.stringify(state[k]) !== v.json) { next[k] = JSON.parse(v.json); ch = true; } }); if (ch) commit(next); } catch {}
+      });
       function watchSession() {
         unsub.push(fs.doc('meta/session').onSnapshot(s => {
           const e = s.exists ? Number(s.data().epoch) || 0 : 0, cur = localStorage.getItem(SE);
@@ -2065,7 +2215,7 @@
           if (e > Number(cur)) auth.signOut();
         }, () => {}));
       }
-      function stopCloud() { unsub.forEach(f => { try { f(); } catch {} }); unsub = []; window.__cloudPush = null; }
+      function stopCloud() { unsub.forEach(f => { try { f(); } catch {} }); unsub = []; window.__cloudPush = null; writable = ready = false; clearTimeout(pushT); closeNet(); }
       auth.onAuthStateChanged(u => {
         if (u) {
           (async () => {
@@ -2075,16 +2225,25 @@
             if (!a.ok) { sessionStorage.setItem('arc_note', a.msg || 'الحساب غير مفعّل.'); auth.signOut(); return; }
             user = u; ov.style.display = 'none'; addUI(); watchSession();
             if (a.costRead) startCloud(a.costWrite); else badge();
+            if (!navigator.onLine) netModal(false);
             if (window.__whApply) window.__whApply(a);
           })();
         } else {
           stopCloud(); if (window.__whStop) window.__whStop(); localStorage.removeItem(SE);
-          if (user) { user = null; try { localStorage.removeItem(STORAGE_KEY); } catch {} location.reload(); return; }
+          if (user) { user = null; try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(BASE_KEY); } catch {} location.reload(); return; }
           user = null; ov.style.display = 'flex';
           const note = sessionStorage.getItem('arc_note'); sessionStorage.removeItem('arc_note');
           msg(note || 'سجّل الدخول للمتابعة.', !!note);
         }
       });
+    })();
+
+    (function headerMenu() {
+      const btn = document.getElementById('btnMenu'), menu = document.getElementById('hdr-menu');
+      const set = open => { menu.hidden = !open; btn.setAttribute('aria-expanded', String(open)); };
+      btn.addEventListener('click', e => { e.stopPropagation(); set(menu.hidden); });
+      document.addEventListener('click', e => { if (!menu.hidden && (!menu.contains(e.target) || e.target.closest('button'))) set(false); });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') set(false); });
     })();
 
     renderAll();
@@ -2094,14 +2253,14 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const COST_PAGES = [['catalog', '1. كتالوج المنتجات'], ['bom', '2. سجل الخامات'], ['matcatalog', '3. دليل الأصناف والخامات'], ['materials', '4. الخامات وحركة المخزن'], ['laborlogs', '5. تسجيل ساعات المشاريع'], ['overhead', '6. الأوفرهيد الشهري'], ['install', '7. التركيب والنقل'], ['projects', '8. المشاريع والتكلفة النهائية'], ['workers', '9. الأجور المباشرة والعمال'], ['dashboard', '10. الداشبورد'], ['review', '11. المراجعة والإعدادات'], ['tools', '12. بند العدة']];
+  const COST_PAGES = [['catalog', '1. كتالوج المنتجات'], ['bom', '2. سجل الخامات'], ['matcatalog', '3. دليل الأصناف والخامات'], ['materials', '4. الخامات وحركة المخزن'], ['laborlogs', '5. تسجيل ساعات المنتجات'], ['overhead', '6. الأوفرهيد الشهري'], ['install', '7. التركيب والنقل'], ['projects', '8. المشاريع والتكلفة النهائية'], ['workers', '9. الأجور المباشرة والعمال'], ['dashboard', '10. الداشبورد'], ['review', '11. المراجعة والإعدادات'], ['tools', '12. بند العدة']];
   const WH_PAGES = [['whStock', 'تعريف الأصناف'], ['whPurch', 'الإضافة'], ['whIssues', 'المسحوبات'], ['whProj', 'تعريف المشاريع'], ['whWork', 'مسحوبات المشاريع'], ['whDash', 'داشبورد المخازن']];
   const WS_LIST = ['حدادة', 'نجارة', 'فوم', 'جلد', 'دهان', 'تركيب'];
   const FIXED = {
     whStock: { coll: 'wh_items', cols: [['code', 'كود الصنف', 'text'], ['name', 'اسم الصنف', 'text'], ['category', 'التصنيف', 'text'], ['unit', 'الوحدة', 'unit'], ['size', 'المقاس', 'text'], ['color', 'اللون', 'text'], ['status', 'الحالة', 'istatus'], ['minQty', 'حد الطلب', 'num']] },
     whPurch: { coll: 'wh_purchases', cols: [['voucherNo', 'رقم الإذن', 'text'], ['date', 'التاريخ', 'date'], ['warehouse', 'المخزن الرئيسي', 'mainwh'], ['itemCode', 'كود الصنف', 'item'], ['qty', 'الكمية المضافة', 'num'], ['supplier', 'المورد/البيان', 'text'], ['receiver', 'المستلم', 'text'], ['notes', 'ملاحظات', 'text']] },
-    whIssues: { coll: 'wh_issues', cols: [['voucherNo', 'رقم الإذن', 'text'], ['date', 'التاريخ', 'date'], ['kind', 'نوع الإذن', 'kind'], ['warehouse', 'المخزن المصدر', 'srcwh'], ['workshop', 'الورشة/الوجهة', 'dest'], ['itemCode', 'كود الصنف', 'item'], ['qty', 'الكمية', 'num'], ['projectCode', 'المشروع', 'proj'], ['receiver', 'المستلم', 'text'], ['notes', 'ملاحظات', 'text']] },
-    whProj: { coll: 'wh_projects', cols: [['code', 'كود المشروع', 'text'], ['name', 'اسم المشروع', 'text'], ['client', 'العميل', 'text'], ['type', 'النوع', 'ptype'], ['date', 'تاريخ البدء', 'date'], ['status', 'الحالة', 'status'], ['manager', 'مسؤول المشروع', 'text'], ['notes', 'ملاحظات', 'text']] },
+    whIssues: { coll: 'wh_issues', cols: [['voucherNo', 'رقم الإذن', 'text'], ['date', 'التاريخ', 'date'], ['kind', 'نوع الإذن', 'kind'], ['warehouse', 'المخزن المصدر', 'srcwh'], ['workshop', 'الورشة/الوجهة', 'dest'], ['itemCode', 'كود الصنف', 'item'], ['qty', 'الكمية', 'num'], ['projectCode', 'المنتج', 'proj'], ['receiver', 'المستلم', 'text'], ['notes', 'ملاحظات', 'text']] },
+    whProj: { coll: 'wh_projects', cols: [['code', 'كود المنتج', 'text'], ['name', 'اسم المنتج', 'text'], ['client', 'العميل', 'text'], ['type', 'النوع', 'ptype'], ['date', 'تاريخ البدء', 'date'], ['status', 'الحالة', 'status'], ['manager', 'مسؤول المشروع', 'text'], ['notes', 'ملاحظات', 'text']] },
     whWh: { coll: 'wh_warehouses', cols: [['code', 'كود المخزن', 'text'], ['name', 'اسم المخزن', 'text'], ['kind', 'النوع', 'whkind']] }
   };
   const SUGG = {
@@ -2188,13 +2347,91 @@
       const a = accessFromDoc(s.exists ? s.data() : null);
       if (!a.ok) { localStorage.removeItem(cacheKey(u)); sessionStorage.setItem('arc_note', a.msg); fb.auth.signOut(); return; }
       const before = JSON.stringify([ACC.pages, ACC.acl, ACC.cols]);
+      const renamed = ACC.name !== a.name;
       Object.assign(ACC, { pages: a.pages, cols: a.cols, acl: a.acl, name: a.name });
+      if (renamed) { paintName(); localStorage.setItem(cacheKey(u), JSON.stringify(cachePayload(a.ret))); if (window.__beat) window.__beat(true); }
       if (before === JSON.stringify([ACC.pages, ACC.acl, ACC.cols])) return;
       localStorage.setItem(cacheKey(u), JSON.stringify(cachePayload(a.ret)));
       if (a.ret.costRead !== lastCost.r || a.ret.costWrite !== lastCost.w) { location.reload(); return; }
       window.__whApply({ ...a.ret, keep: true }); toast('تم تحديث صلاحياتك');
     }, () => {}));
   }
+  // ---------- الاسم الشخصي ----------
+  const shownName = () => ACC.admin && (!ACC.name || ACC.name === 'admin') ? 'مدير' : ACC.name;
+  function paintName() { const b = $('roleBadge'); if (b) b.textContent = (ACC.admin ? '👑 ' : '👤 ') + shownName(); }
+  window.__myName = () => ACC.ok ? shownName() : '';
+  function editName() {
+    if (realACC || !fb || !fb.auth.currentUser) return;
+    const m = modal('<h2 style="font-weight:800;margin:0 0 8px">✏️ تعديل اسمي</h2><input class="ax" id="nmVal" maxlength="60" placeholder="الاسم الظاهر"/><p id="nmErr" style="color:#d64545;font-size:.8rem;min-height:1em;margin:0 0 6px"></p><button class="ab" id="nmSave" type="button">حفظ</button><button class="ab g" id="nmClose" type="button">إلغاء</button>');
+    const inp = m.querySelector('#nmVal'); inp.value = shownName(); inp.focus();
+    m.querySelector('#nmClose').onclick = () => m.close();
+    inp.onkeydown = e => { if (e.key === 'Enter') m.querySelector('#nmSave').click(); };
+    m.querySelector('#nmSave').onclick = async () => {
+      const name = inp.value.trim(); if (!name) { m.querySelector('#nmErr').textContent = 'اكتب الاسم'; return; }
+      const u = fb.auth.currentUser, data = { name, nameUpdatedAt: Date.now() };
+      try {
+        if (ACC.admin) await fb.fs.doc('users/' + u.uid).set(data, { merge: true });
+        else await (profRef || fb.fs.doc('users/' + u.uid)).update(data);
+        ACC.name = name; paintName(); if (window.__beat) window.__beat(true); m.close(); toast('تم تحديث الاسم ✔');
+      } catch (e) { m.querySelector('#nmErr').textContent = e && e.code === 'permission-denied' ? 'القواعد منعت التعديل: انشر firestore.rules الجديدة' : 'تعذر الحفظ'; }
+    };
+  }
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#roleBadge')) editName(); });
+
+  // ---------- الإشعارات (استقبال) ----------
+  let inbox = [], shownNotes = new Set();
+  const unread = () => inbox.filter(n => !n.read).sort((a, b) => b.createdAt - a.createdAt);
+  const when = t => new Date(t || 0).toLocaleString('ar-EG');
+  const markRead = id => fb.fs.doc('notifications/' + id).update({ read: true, readAt: Date.now() }).catch(() => toast('تعذر تعليم الإشعار كمقروء'));
+  function paintInbox() {
+    const n = unread().length, box = $('hdr-menu'); let b = $('btnNotes');
+    if (box && !b) { box.insertAdjacentHTML('afterbegin', '<button id="btnNotes" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold surface"></button>'); b = $('btnNotes'); b.onclick = showInbox; }
+    if (b) b.textContent = '🔔 الإشعارات' + (n ? ' (' + n + ')' : '');
+    const dot = $('menuDot'); if (dot) dot.hidden = !n;
+  }
+  function popNote(n) {
+    let host = $('noteHost');
+    if (!host) { host = document.createElement('div'); host.id = 'noteHost'; host.style.cssText = 'position:fixed;top:72px;left:50%;transform:translateX(-50%);z-index:9500;width:min(420px,calc(100vw - 24px));display:flex;flex-direction:column;gap:8px;max-height:70vh;overflow:auto'; document.body.appendChild(host); }
+    const c = document.createElement('div'); c.className = 'acard'; c.dataset.note = n.id; c.setAttribute('role', 'alert'); c.style.cssText = 'max-width:none;border:2px solid var(--pr);background:var(--bg)';
+    c.innerHTML = '<b>🔔 إشعار من ' + esc(n.fromName || 'المدير') + '</b><p style="white-space:pre-wrap;margin:6px 0;overflow-wrap:anywhere">' + esc(n.message) + '</p><small style="opacity:.7">' + esc(when(n.createdAt)) + '</small><button class="ab" type="button">تمت القراءة</button>';
+    c.querySelector('button').onclick = () => { c.remove(); markRead(n.id); };
+    host.appendChild(c);
+  }
+  function showInbox() {
+    const list = [...inbox].sort((a, b) => b.createdAt - a.createdAt).slice(0, 50);
+    const m = modal('<h2 style="font-weight:800;margin:0 0 8px">🔔 الإشعارات</h2><div style="max-height:55vh;overflow:auto">' + (list.map(n => '<div style="border-bottom:1px solid var(--bd);padding:8px 0"><b>' + esc(n.fromName || 'المدير') + (n.read ? '' : ' • جديد') + '</b><p style="white-space:pre-wrap;margin:4px 0;overflow-wrap:anywhere">' + esc(n.message) + '</p><small style="opacity:.7">' + esc(when(n.createdAt)) + '</small></div>').join('') || '<p style="opacity:.6">لا توجد إشعارات.</p>') + '</div><button class="ab g" type="button" id="ibClose">إغلاق</button>');
+    m.querySelector('#ibClose').onclick = () => m.close();
+    unread().forEach(n => markRead(n.id)); const host = $('noteHost'); if (host) host.innerHTML = '';
+  }
+  function watchInbox() {
+    const u = fb.auth.currentUser; if (!u) return;
+    inbox = []; shownNotes = new Set(); paintInbox();
+    unsubs.push(fb.fs.collection('notifications').where('toEmail', '==', String(u.email || '').toLowerCase()).onSnapshot(s => {
+      inbox = s.docs.map(d => ({ id: d.id, ...d.data() }));
+      unread().reverse().forEach(n => { if (!shownNotes.has(n.id)) { shownNotes.add(n.id); popNote(n); } });
+      document.querySelectorAll('#noteHost [data-note]').forEach(c => { if (!unread().some(n => n.id === c.dataset.note)) c.remove(); });   // قُرئ من جهاز آخر
+      paintInbox();
+    }, () => {}));
+    if (u.uid === ADMIN_UID) unsubs.push(fb.fs.doc('users/' + u.uid).onSnapshot(s => { const n = s.exists && s.data().name; if (n) { ACC.name = n; paintName(); } }, () => {}));
+  }
+
+  // ---------- الإشعارات (إرسال من إدارة المستخدمين) ----------
+  const noteDraft = { to: '', msg: '' };
+  const userEmail = u => String(u.email || (String(u.id).includes('@') ? u.id : '')).toLowerCase();
+  function noteCard(users) {
+    const opts = users.filter(userEmail).map(u => `<option value="${esc(u.id)}" ${noteDraft.to === u.id ? 'selected' : ''}>${esc((u.name ? u.name + ' — ' : '') + (u.username || userEmail(u)))}</option>`).join('');
+    return `<div class="surface rounded-2xl p-4"><h2 class="font-extrabold text-sm mb-3">🔔 إرسال إشعار لعضو</h2><div class="grid grid-cols-1 md:grid-cols-4 gap-2"><select id="ntTo" class="input-ui"><option value="">اختر العضو</option>${opts}</select><textarea id="ntMsg" class="input-ui md:col-span-2" rows="2" maxlength="500" placeholder="نص الإشعار">${esc(noteDraft.msg)}</textarea><button type="button" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-sm font-bold" onclick="WHX.notify()">إرسال</button></div></div>`;
+  }
+  document.addEventListener('input', e => { if (e.target.id === 'ntMsg') noteDraft.msg = e.target.value; if (e.target.id === 'ntTo') noteDraft.to = e.target.value; });
+  async function sendNote() {
+    const u = D.users.find(x => x.id === noteDraft.to), message = noteDraft.msg.trim();
+    if (!u) { toast('اختر العضو'); return; } if (!message) { toast('اكتب نص الإشعار'); return; }
+    try {
+      await fb.fs.collection('notifications').add({ toId: u.id, toEmail: userEmail(u), message: message.slice(0, 500), fromUid: fb.auth.currentUser.uid, fromName: shownName(), createdAt: Date.now(), read: false });
+      noteDraft.msg = ''; const t = $('ntMsg'); if (t) t.value = ''; toast(navigator.onLine ? 'تم إرسال الإشعار ✔' : 'سيُرسل الإشعار عند عودة الاتصال');
+    } catch (e) { toast(e && e.code === 'permission-denied' ? 'القواعد منعت الإرسال: انشر firestore.rules الجديدة' : 'تعذر الإرسال'); }
+  }
+
   window.__whStart = async u => {
     fb = window.__fb; let c = null;
     if (u.uid !== ADMIN_UID) { try { c = JSON.parse(localStorage.getItem(cacheKey(u))); } catch (e) {} }
@@ -2209,7 +2446,7 @@
   };
   window.__whStop = () => { stopData(); ACC.ok = false; };
   function stopData() { unsubs.forEach(f => { try { f(); } catch (e) {} }); unsubs = []; subbed.clear(); }
-  function startData() { stopData(); // تخطيط الأعمدة يصل لكل المستخدمين
+  function startData() { stopData(); watchInbox(); // تخطيط الأعمدة يصل لكل المستخدمين
     if (fb) unsubs.push(fb.fs.doc('config/columns_layout').onSnapshot(s => { D.layout = (s.exists && s.data().pages) || {}; window.__layout = D.layout; if (window.renderTools && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) window.renderTools(); sched(); }, () => {})); }   // تحميل كسول: كل مجموعة بتتفتح لما الصفحة اللي محتاجاها تتفتح
   const subbed = new Set();
   const anyWh = () => WH_PAGES.some(x => canView(x[0]));
@@ -2304,7 +2541,7 @@
     if (built) return; built = true;
     const nav = document.querySelector('.tab-btn').parentElement, host = $('tab-catalog').parentElement;
     const st = document.createElement('style');
-    st.textContent = '.main-btn{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;font-weight:700;font-size:.9rem;white-space:nowrap;border:1px solid transparent;transition:all .2s;color:inherit}.main-btn:hover{border-color:var(--pr);box-shadow:0 0 14px rgba(16,185,129,.35)}.main-btn.active{background-color:var(--pr);color:#fff;border-color:var(--pr)}.main-btn.active .nico{background:rgba(255,255,255,.25);color:#fff}#subbar .tab-btn{padding:6px 10px}.stk1,.stk2{position:sticky;background:var(--card);z-index:2}.stk1{right:0;min-width:90px;max-width:90px}.stk2{right:90px;min-width:150px;max-width:150px;box-shadow:-2px 0 0 var(--bd)}thead .stk1,thead .stk2{z-index:3;background:var(--bg)}';
+    st.textContent = '.main-btn{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;font-weight:700;font-size:.9rem;text-align:right;border:1px solid transparent;transition:all .2s;color:inherit}.main-btn:hover{border-color:var(--pr);box-shadow:0 0 14px rgba(16,185,129,.35)}.main-btn.active{background-color:var(--pr);color:#fff;border-color:var(--pr)}.main-btn.active .nico{background:rgba(255,255,255,.25);color:#fff}#subbar .tab-btn{padding:6px 10px}.stk1,.stk2{position:sticky;background:var(--card);z-index:2}.stk1{right:0;min-width:90px;max-width:90px}.stk2{right:90px;min-width:150px;max-width:150px;box-shadow:-2px 0 0 var(--bd)}thead .stk1,thead .stk2{z-index:3;background:var(--bg)}';
     document.head.appendChild(st);
     const bar = document.createElement('div'); bar.id = 'subbar'; bar.className = 'surface rounded-2xl p-2';
     bar.innerHTML = '<div id="sub-cost" class="flex flex-wrap gap-1.5"></div><div id="sub-wh" class="flex flex-wrap gap-1.5 hidden"></div><div id="sub-fin" class="flex flex-wrap gap-1.5 hidden"></div>';
@@ -2313,7 +2550,7 @@
     WH_PAGES.forEach(([k, l]) => { $('sub-wh').appendChild(mkBtn(k, l)); const s = document.createElement('section'); s.id = 'tab-' + k; s.className = 'tab-pane hidden space-y-4'; host.appendChild(s); });
     FIN_PAGES.forEach(([k, l]) => { $('sub-fin').appendChild(mkBtn(k, l)); const s = document.createElement('section'); s.id = 'tab-' + k; s.className = 'tab-pane hidden space-y-4'; host.appendChild(s); });
     const su = document.createElement('section'); su.id = 'tab-whUsers'; su.className = 'tab-pane hidden space-y-4'; host.appendChild(su);
-    [['cost', 'كوست برودكشن', 'cost'], ['wh', 'المخازن', 'wh'], ['fin', 'الحسابات المالية والمعاملات', 'fin'], ['users', 'إدارة المستخدمين', 'whUsers']].forEach(([m, l, ic]) => {
+    [['cost', 'Cost Production & Project', 'cost'], ['wh', 'المخازن', 'wh'], ['fin', 'الحسابات المالية والمعاملات', 'fin'], ['users', 'إدارة المستخدمين', 'whUsers']].forEach(([m, l, ic]) => {
       const b = document.createElement('button'); b.className = 'main-btn'; b.dataset.main = m; b.innerHTML = nicoHTML(ic) + '<span>' + l + '</span>';
       b.addEventListener('click', () => showMain(m)); nav.appendChild(b);
     });
@@ -2327,20 +2564,20 @@
       const b = document.querySelector('.tab-btn[data-tab="' + k + '"]'), pane = $('tab-' + k);
       const lv = ACC.admin ? 'edit' : (ACC.pages[k] || 'none');
       if (b) b.style.display = lv === 'none' ? 'none' : '';
-      if (pane) pane.inert = (lv === 'view');
+      if (pane && (k === 'projects' || k === 'catalog')) { (window.__ro || (window.__ro = {}))[k] = lv === 'view'; pane.querySelectorAll('[data-edit]').forEach(x => { x.inert = lv === 'view'; }); }
+      else if (pane) pane.inert = (lv === 'view');
     });
     WH_PAGES.forEach(([k]) => { document.querySelector('#sub-wh .tab-btn[data-tab="' + k + '"]').style.display = canView(k) ? '' : 'none'; });
     FIN_PAGES.forEach(([k]) => { document.querySelector('#sub-fin .tab-btn[data-tab="' + k + '"]').style.display = canView(FIN_KEY) ? '' : 'none'; });
     const vis = g => [...document.querySelectorAll('#sub-' + g + ' .tab-btn')].some(b => b.style.display !== 'none');
     mainBtn('cost').style.display = vis('cost') ? '' : 'none'; mainBtn('wh').style.display = vis('wh') ? '' : 'none'; mainBtn('fin').style.display = vis('fin') ? '' : 'none'; mainBtn('users').style.display = ACC.admin ? '' : 'none';
     const lo = $('btnLogoutAll'); if (lo) lo.style.display = ACC.admin ? '' : 'none';
-    const box = document.querySelector('header .no-print');
+    const box = $('hdr-menu');
     if (box && !$('btnInstall')) { box.insertAdjacentHTML('afterbegin', '<button id="btnInstall" class="px-3 py-1.5 rounded-lg text-xs font-semibold surface hover:border-brand-500 transition">⬇️ داونلود</button>'); $('btnInstall').onclick = installApp; }
     if ($('btnInstall')) $('btnInstall').style.display = isStandalone() ? 'none' : '';
-    if (box && !$('roleBadge')) box.insertAdjacentHTML('afterbegin', '<span id="roleBadge" class="text-[11px] px-2 py-1 rounded-lg surface"></span>');
-    if ($('roleBadge')) $('roleBadge').textContent = ACC.admin ? '👑 مدير' : '👤 ' + ACC.name;
+    paintName();
     const keep = a.keep && mainBtn(curMain) && mainBtn(curMain).style.display !== 'none';
-    window.__isAdmin = () => ACC.admin; if (window.renderTools) window.renderTools();
+    window.__isAdmin = () => ACC.admin; if (window.renderTools) window.renderTools(); renderProjects(); renderCatPicker();
     const first = ['cost', 'wh', 'fin', 'users'].find(m => mainBtn(m).style.display !== 'none'); if (!keep && first) showMain(first);
     render();
   };
@@ -2556,7 +2793,7 @@
   function userCard(u) {
     const pg = (u.permissions || {}).pages || u.pages || {}, legacy = String(u.id).includes('@');
     const on = (k, lv) => lv === 'v' ? (pg[k] === 'view' || pg[k] === 'edit' || pg[k] === true) : (pg[k] === 'edit' || pg[k] === true);
-    return `<div class="surface rounded-2xl p-4" data-uid="${esc(u.id)}"><div class="flex flex-wrap items-center gap-2 mb-2"><b class="text-sm">${esc(u.email || u.username || u.id)}</b><span class="text-[11px] opacity-60 break-all">UID: ${esc(u.id)}${legacy ? ' (ملف قديم بالإيميل)' : ''}</span><span class="mr-auto" style="color:${u.active ? '#16a34a' : '#dc2626'};font-weight:700">${u.active ? 'مفعّل' : 'معطّل'}</span></div>
+    return `<div class="surface rounded-2xl p-4" data-uid="${esc(u.id)}"><div class="flex flex-wrap items-center gap-2 mb-2"><b class="text-sm">${u.name ? esc(u.name) + ' — ' : ''}${esc(u.email || u.username || u.id)}</b><span class="text-[11px] opacity-60 break-all">UID: ${esc(u.id)}${legacy ? ' (ملف قديم بالإيميل)' : ''}</span><span class="mr-auto" style="color:${u.active ? '#16a34a' : '#dc2626'};font-weight:700">${u.active ? 'مفعّل' : 'معطّل'}</span></div>
       <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-4">${ALL_PAGE_KEYS.map(([k, l]) => `<div class="flex items-center justify-between gap-2 text-xs py-0.5 border-b border-dashed" style="border-color:var(--bd)"><span>${esc(l.replace(/^\d+\.\s*/, ''))}</span><span class="whitespace-nowrap"><label title="رؤية">👁 <input type="checkbox" data-uv="${k}" ${on(k, 'v') ? 'checked' : ''}/></label> <label title="كتابة">✏️ <input type="checkbox" data-ue="${k}" ${on(k, 'e') ? 'checked' : ''}/></label></span></div>`).join('')}</div>
       <div class="flex flex-wrap gap-2 mt-3"><button class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white" onclick="WHX.savePages('${esc(u.id)}')">💾 حفظ</button><button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="WHX.edit('${esc(u.id)}')">تفاصيل الأعمدة</button><button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="WHX.preview('${esc(u.id)}')">👁️ معاينة</button><button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="WHX.toggle('${esc(u.id)}')">${u.active ? 'تعطيل' : 'تفعيل'}</button><button class="px-3 py-1.5 rounded-lg text-xs text-red-500 surface" onclick="WHX.rmUser('${esc(u.id)}')">حذف الملف</button></div></div>`;
   }
@@ -2571,6 +2808,7 @@
     const users = [...D.users].filter(u => u.id !== ADMIN_UID).sort((a, b) => String(a.email || a.id).localeCompare(String(b.email || b.id)));
     el.innerHTML = `<div class="surface rounded-2xl p-4 text-xs leading-6" style="border:2px solid #d97706"><b>🔐 الأدمن الوحيد هو الـ UID:</b> <span class="break-all">${ADMIN_UID}</span> (مفروض كمان في قواعد Firestore). أي مستخدم جديد بيتسجل تلقائياً بدور «user» وبدون صفحات، وانت بتحدد له الصفحات من هنا. إخفاء الأعمدة في الواجهة فقط ما عدا الأسعار.</div>
       <div class="surface rounded-2xl p-4"><h2 class="font-extrabold text-sm mb-3">➕ إضافة مستخدم</h2><div class="grid grid-cols-1 md:grid-cols-4 gap-2"><input id="nuUser" class="input-ui" placeholder="اسم الدخول أو الإيميل"/><input id="nuName" class="input-ui" placeholder="الاسم الظاهر"/><input id="nuPw" type="password" class="input-ui" placeholder="كلمة المرور (6 أحرف على الأقل)"/><button class="px-4 py-2 rounded-xl bg-brand-600 text-white text-sm font-bold" onclick="WHX.newUser()">إنشاء الحساب</button></div><p id="nuMsg" class="text-xs mt-2 opacity-80"></p></div>
+      ${noteCard(users)}
       <h2 class="font-extrabold text-sm">👥 المستخدمون (${users.length})</h2>${users.map(userCard).join('') || '<div class="surface rounded-2xl p-4 text-sm opacity-70">لا يوجد مستخدمون بعد.</div>'}
       <p class="text-[11px] opacity-60">لتغيير كلمة مرور مستخدم: يغيّرها هو من «🔐 الحساب»، أو احذف حسابه من Firebase Authentication وأنشئه من جديد.</p>`;
   }
@@ -2648,6 +2886,7 @@
   // ---------- أحداث ----------
   const SP = { whStock: 'whStock' };
   window.WHX = {
+    notify: sendNote,
     q(p, v) { F.q[p] = v; render(); }, kind(v) { F.kind = v; render(); }, flt(ns, k, v) { F[ns][k] = v; render(); },
     async save(el) {
       const p = el.dataset.p, id = el.dataset.id, k = el.dataset.k; let v = el.value;
@@ -3144,7 +3383,20 @@
 })();
 
 </script>
-<style id="arc-v7">
+<style id="arc-v8">
+.hdr-dd{position:relative}#hdr-menu{position:absolute;left:0;top:calc(100% + 8px);z-index:60;width:min(270px,calc(100vw - 24px));max-height:75vh;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:14px;background:var(--bg)}
+#hdr-menu[hidden]{display:none}#hdr-menu>button{width:100%;text-align:right;display:flex;align-items:center;gap:8px}#hdr-menu>.input-ui{width:100%}
+#menuDot{display:inline-block;width:8px;height:8px;border-radius:99px;background:var(--or);margin-right:6px}#menuDot[hidden]{display:none}#roleBadge:empty{display:none}
+.pj-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}#pj-list{display:none}
+@media(min-width:1024px){.pj-layout{grid-template-columns:270px minmax(0,1fr)}#pj-list{display:block;max-height:75vh;overflow:auto;position:sticky;top:5rem}.pj-select{display:none}}
+.pj-item{display:block;width:100%;text-align:right;padding:9px 10px;margin-bottom:6px;border:1px solid var(--bd);border-radius:12px}.pj-item:hover{border-color:var(--pr)}.pj-item.on{border-color:var(--pr);background:rgba(16,185,129,.16)}.pj-item b{display:block;font-size:.85rem}.pj-item small{display:block;font-size:.7rem;opacity:.75}
+.pj-h{display:flex;align-items:center;gap:8px;font-weight:800;font-size:.9rem;margin-bottom:10px}.pj-h i{font-style:normal;width:24px;height:24px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;background:var(--pr);color:#fff;font-size:.75rem}
+.pj-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.pj-ws{grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}
+.pj-f span,.pj-stat span{display:block;font-size:.72rem;opacity:.75;margin-bottom:3px}.pj-f .input-ui{width:100%}
+.pj-stat{border:1px solid var(--bd);border-radius:12px;padding:8px 10px;min-width:0}.pj-stat b{display:block;font-size:1.05rem;overflow-wrap:anywhere}.pj-stat small{display:block;font-size:.66rem;opacity:.65}
+.pj-final{border:2px solid var(--pr)}.pj-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:12px;border-top:1px dashed var(--bd)}.pj-del{margin-right:auto}
+.cp-result{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:16px}.cp-result>div{border:2px solid var(--pr);border-radius:16px;padding:16px;text-align:center}.cp-result span{display:block;font-size:.85rem;opacity:.8}.cp-result b{display:block;font-size:1.7rem;font-weight:800;color:var(--pr)}
+
 :root{--bg:#f2f6f5;--card:#ffffff;--tx:#10201b;--mut:#5b6f68;--bd:#d7e5e0;--pr:#059669;--in:#f7faf9;--neon:#00ff87;--em:#10b981;--or:#f97316;--glow:0 0 18px rgba(16,185,129,.28);--shadow:0 8px 24px rgba(6,40,30,.08);--head:#e6f4ef;--row:rgba(16,185,129,.09)}
 [data-theme="dark"]{--bg:#0b131a;--card:rgba(20,33,43,.86);--tx:#e8f2ef;--mut:#8fa8a0;--bd:rgba(110,170,150,.18);--pr:#10b981;--in:#0f1c25;--shadow:0 10px 30px rgba(0,0,0,.35);--head:#152630;--row:rgba(16,185,129,.10)}
 [data-theme="dark"] body{background:radial-gradient(900px 500px at 85% -10%,rgba(16,185,129,.10),transparent 60%),linear-gradient(160deg,#0b131a,#0d1b2a) fixed;font-variant-numeric:tabular-nums}
@@ -3280,15 +3532,15 @@ td .ic{margin:0}
     if (c.lastChild.textContent !== txt) c.lastChild.textContent = txt;
   }
   function chrome() {
-    const nav = document.querySelector('#main-app>nav'), bar = $('subbar'), box = document.querySelector('header .no-print');
+    const nav = document.querySelector('#main-app>nav'), bar = $('subbar'), box = $('hdr-menu');
     if (nav && bar && bar.parentElement !== nav) {
       nav.insertBefore(bar, nav.firstChild);
       nav.insertAdjacentHTML('afterbegin', '<div class="brand-box"><svg viewBox="0 0 40 40"><path d="M6 34V24M16 34V18M26 34V22M36 34V14M5 18L15 9l8 6L35 4M27 4h8v8"/></svg><div><b>أرك فاينانس</b><small>ARC FINANCE</small></div></div>');
     }
     if (box && !$('gSearch')) {
       const y = new Date().getFullYear();
-      box.insertAdjacentHTML('afterbegin', `<input id="gSearch" type="search" class="input-ui" placeholder="بحث في الكتالوج والمشاريع..."><select id="gPeriod" class="input-ui" title="الفترة المالية"><option value="">الفترة المالية: الكل</option><option value="m">الشهر الحالي</option>${[y + 1, y, y - 1, y - 2].map(v => `<option value="${v}">سنة ${v}</option>`).join('')}</select><button id="btnOnline" class="px-3 py-1.5 rounded-lg text-xs font-semibold surface">المتصلون</button>`);
-      $('gSearch').addEventListener('input', later);
+      box.insertAdjacentHTML('afterbegin', `<input id="gSearch" type="search" class="input-ui" placeholder="بحث في الكتالوج والمنتجات..."><select id="gPeriod" class="input-ui" title="الفترة المالية"><option value="">الفترة المالية: الكل</option><option value="m">الشهر الحالي</option>${[y + 1, y, y - 1, y - 2].map(v => `<option value="${v}">سنة ${v}</option>`).join('')}</select>`);
+      $('gSearch').addEventListener('input', () => { later(); if (window.renderProjectsView) window.renderProjectsView(); });
       $('gPeriod').addEventListener('change', e => {
         const v = e.target.value, d = new Date().toISOString().slice(0, 7);
         period = !v ? { from: '', to: '' } : v === 'm' ? { from: d + '-01', to: d + '-31' } : { from: v + '-01-01', to: v + '-12-31' };
@@ -3309,16 +3561,17 @@ td .ic{margin:0}
   document.addEventListener('click', () => setTimeout(() => { crumb(); later(); beat(); }, 30));
 
   // ---------- الحضور المباشر ----------
-  let me = null, online = [], stops = [], lastTab = '', lastBeat = 0, prevArc = {}, acted = 0;
+  let me = null, online = [], stops = [], lastTab = '', lastBeat = 0;
   const db = () => window.__fb && window.__fb.fs;
   const tabName = () => { const c = $('crumb'); return c ? c.lastChild.textContent : ''; };
   function beat(force, off) {
     if (!me || !db() || !$('crumb')) return;
     const tab = tabName(); if (!force && tab === lastTab && Date.now() - lastBeat < 55000) return;
     lastTab = tab; lastBeat = Date.now();
-    const badge = $('roleBadge');
-    db().doc('presence/' + me.uid).set({ name: (badge && badge.textContent.trim()) || String(me.email || '').split('@')[0], email: me.email || '', tab, at: Date.now(), online: !off }).catch(() => {});
+    if (!navigator.onLine) return;
+    db().doc('presence/' + me.uid).set({ name: (window.__myName && window.__myName()) || String(me.email || '').split('@')[0], email: me.email || '', tab, at: Date.now(), online: !off }).catch(() => {});
   }
+  window.__beat = beat;
   const isOn = u => u.online && Date.now() - u.at < 150000;
   function paintOnline() { const b = $('btnOnline'); if (b) b.textContent = 'المتصلون (' + online.filter(isOn).length + ')'; const l = $('onList'); if (l) l.innerHTML = [...online].sort((a, c) => isOn(c) - isOn(a) || c.at - a.at).map(u => `<div class="flex items-center gap-2 py-1 text-sm"><span class="pill ${isOn(u) ? 'ok' : 'bad'}">${isOn(u) ? 'أونلاين' : 'غير متصل'}</span><b>${h(u.name)}</b><span class="opacity-70 flex-1">${h(u.tab)}</span><small class="opacity-60">${h(new Date(u.at).toLocaleString('ar-EG'))}</small></div>`).join('') || '<p class="text-sm opacity-60">لا توجد بيانات بعد (تأكد من نشر firestore.rules الجديدة).</p>'; }
   function showOnline() {
@@ -3332,7 +3585,6 @@ td .ic{margin:0}
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#btnLogout,#cOut')) beat(true, true); }, true);
 
   // ---------- سجل التعديلات (لا يوقف العملية الأساسية أبداً) ----------
-  ['change', 'click'].forEach(ev => document.addEventListener(ev, () => { acted = Date.now(); }, true));
   let rawAdd = null;
   function log(action, ref, details) {
     try {
@@ -3340,7 +3592,7 @@ td .ic{margin:0}
       rawAdd.call(db().collection('audit_logs'), { uid: me.uid, email: me.email || '', at: Date.now(), action, ref: String(ref).slice(0, 200), details: String(details || '').slice(0, 500) }).catch(() => {});
     } catch (e) {}
   }
-  const skip = p => /^(audit_logs|presence|meta|arc)(\/|$)/.test(p);
+  const skip = p => /^(audit_logs|presence|meta|arc|notifications)(\/|$)/.test(p);
   const brief = d => { try { const x = { ...d }; ['json', 'password', 'createdAt'].forEach(k => delete x[k]); return JSON.stringify(x); } catch (e) { return ''; } };
   function arcDiff(key, before, after) {
     let a, b; try { a = JSON.parse(before); b = JSON.parse(after); } catch (e) { return; }
@@ -3351,6 +3603,7 @@ td .ic{margin:0}
     else if (b.length < a.length) gone.forEach(x => log('delete', 'كوست/' + key, x));
     else came.slice(0, 5).forEach((x, i) => log('edit', 'كوست/' + key, 'من: ' + (gone[i] || '').slice(0, 220) + ' إلى: ' + x.slice(0, 220)));
   }
+  window.__auditArc = (key, before, after) => arcDiff(key, before, after);
   function hook() {
     const F = window.firebase && window.firebase.firestore; if (!F) return;
     const wrap = (proto, name, fn) => { const orig = proto && proto[name]; if (!orig) return; proto[name] = function (...args) { return fn.call(this, orig, args); }; };
@@ -3358,9 +3611,7 @@ td .ic{margin:0}
     const after = (p, f) => { p.then(f, () => {}); return p; };
     wrap(F.CollectionReference.prototype, 'add', function (o, a) { const path = this.path, p = o.apply(this, a); return skip(path) ? p : after(p, r => log('add', path + '/' + r.id, brief(a[0]))); });
     wrap(F.DocumentReference.prototype, 'set', function (o, a) {
-      const path = this.path;
-      if (path.startsWith('arc/')) { const k = path.slice(4), before = prevArc[k], p = o.apply(this, a), user = Date.now() - acted < 15000; if (a[0] && a[0].json) prevArc[k] = a[0].json; return after(p, () => { if (user && before && a[0].json !== before) arcDiff(k, before, a[0].json); }); }
-      const p = o.apply(this, a); return skip(path) ? p : after(p, () => log('save', path, brief(a[0])));
+      const path = this.path, p = o.apply(this, a); return skip(path) ? p : after(p, () => log('save', path, brief(a[0])));
     });
     wrap(F.DocumentReference.prototype, 'update', function (o, a) { const path = this.path, p = o.apply(this, a); return skip(path) ? p : after(p, () => log('edit', path, brief(a[0]))); });
     wrap(F.DocumentReference.prototype, 'delete', function (o, a) { const path = this.path, p = o.apply(this, a); return skip(path) ? p : after(p, () => log('delete', path, '')); });
@@ -3382,7 +3633,7 @@ td .ic{margin:0}
   new MutationObserver(paintLog).observe($('main-app'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 
   if (window.__fb) window.__fb.auth.onAuthStateChanged(u => {
-    stops.forEach(f => f()); stops = []; me = u; online = []; logs = []; prevArc = {}; const old = $('auditBox'); if (old) old.remove();
+    stops.forEach(f => f()); stops = []; me = u; online = []; logs = []; const old = $('auditBox'); if (old) old.remove();
     if (!u) return;
     // ننتظر اكتمال التحقق من الصلاحيات قبل فتح المتابعات
     let tries = 0; const t = setInterval(() => {
@@ -3390,7 +3641,6 @@ td .ic{margin:0}
       if (!$('crumb')) return; clearInterval(t);
       const fs = db();
       stops.push(fs.collection('presence').onSnapshot(s => { online = s.docs.map(d => d.data()); paintOnline(); }, () => {}));
-      stops.push(fs.collection('arc').onSnapshot(s => { s.docs.forEach(d => { const j = d.data().json; if (j && !d.metadata.hasPendingWrites) prevArc[d.id] = j; }); }, () => {}));
       if (window.__isAdmin && window.__isAdmin()) stops.push(fs.collection('audit_logs').orderBy('at', 'desc').limit(200).onSnapshot(s => { logs = s.docs.map(d => d.data()); paintLog(); }, () => {}));
       beat(true);
     }, 500);
