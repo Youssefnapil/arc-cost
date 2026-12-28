@@ -115,7 +115,8 @@
       table.data-table th, table.data-table td { border-color: #888 !important; color: #000 !important; }
     }
     #print-area { display: none; }
-  </style>
+  .data-table td.afc::after{content:'تلقائي';display:block;font-size:10px;font-weight:700;color:#10b981}
+</style>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
   <style>
     .neon-wrap{position:relative;display:inline-block;padding:2px;border-radius:14px;overflow:hidden;isolation:isolate}
@@ -259,21 +260,21 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="text-base font-extrabold text-brand-600">المشاريع والتكلفة النهائية</h2>
-              <p class="text-xs opacity-70">اختر المنتج لعرض تفاصيله. التكاليف تُسحب تلقائياً من حركة المخازن وتسجيل ساعات المنتجات وأوفرهيد الورش والتركيب والنقل.</p>
+              <p class="text-xs opacity-70">اختر المشروع لعرض البنود المرتبطة بكوده فقط. التكاليف تُسحب تلقائياً من حركة المخازن وتسجيل ساعات المنتجات وأوفرهيد الورش والتركيب والنقل.</p>
             </div>
             <span data-edit><button id="btnAddProject" class="px-4 py-1.5 rounded-lg bg-brand-600 text-white text-xs sm:text-sm font-bold hover:bg-brand-700">+ إضافة مشروع</button></span>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <input id="pjSearch" type="search" class="input-ui" placeholder="🔍 بحث بالكود أو اسم المنتج أو العميل أو السيلز" aria-label="بحث في المشاريع"/>
+            <input id="pjSearch" type="search" class="input-ui" placeholder="🔍 كود المشروع (مطابقة تامة) أو الاسم أو العميل أو السيلز" aria-label="بحث في المشاريع"/>
             <select id="pjSales" class="input-ui" aria-label="تصفية بالسيلز"></select>
             <select id="pjStatus" class="input-ui" aria-label="تصفية بالحالة"><option value="">كل الحالات</option><option value="open">مفتوح</option><option value="closed">مقفل</option></select>
           </div>
-          <select id="pjSelect" class="input-ui pj-select" aria-label="اختيار المنتج"></select>
+          <select id="pjSelect" class="input-ui pj-select" aria-label="اختيار المشروع"></select>
         </div>
 
         <div class="pj-layout">
-          <aside id="pj-list" class="surface rounded-2xl p-2" aria-label="قائمة المنتجات"></aside>
-          <div id="pj-detail" class="space-y-3 min-w-0" data-edit></div>
+          <aside id="pj-list" class="surface rounded-2xl p-2" aria-label="قائمة المشاريع"></aside>
+          <div id="pj-detail" class="space-y-3 min-w-0"></div>
         </div>
       </section>
 
@@ -354,6 +355,7 @@
                   <th>اسم الخامة</th>
                   <th>الوحدة</th>
                   <th>الكمية المرجعية</th>
+                  <th>مقاس ستاندرد</th>
                   <th>ملاحظات</th>
                   <th>حذف</th>
                 </tr>
@@ -400,7 +402,7 @@
         <div class="surface rounded-2xl p-4">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
-              <h2 class="text-base font-extrabold text-brand-600">الخامات وحركة المخازن (صرف الخامات للمنتجات — للقطعة)</h2>
+              <h2 class="text-base font-extrabold text-brand-600">الخامات وحركة المخازن (صرف الخامات على المشاريع — للقطعة)</h2>
               <p class="text-xs opacity-70">عند كتابة كود الصنف تظهر الخامة والوحدة والسعر تلقائياً من دليل الخامات، مع إمكانية التعديل اليدوي.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -409,7 +411,7 @@
             </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
-            <select id="matFilterProject" class="input-ui"><option value="">فلتر: كل المنتجات</option></select>
+            <select id="matFilterProject" class="input-ui"><option value="">فلتر: كل المشاريع</option></select>
             <select id="matFilterGame" class="input-ui"><option value="">فلتر: كل الألعاب</option></select>
           </div>
           <div class="overflow-x-auto">
@@ -418,8 +420,8 @@
                 <tr>
                   <th>التاريخ</th>
                   <th>رقم السند</th>
-                  <th>كود المنتج</th>
-                  <th>اسم المنتج</th>
+                  <th>كود المشروع</th>
+                  <th>اسم المشروع</th>
                   <th>كود اللعبة</th>
                   <th>اسم اللعبة (تلقائي)</th>
                   <th>كود الصنف</th>
@@ -428,6 +430,8 @@
                   <th>الكمية المنصرفة</th>
                   <th>سعر الوحدة</th>
                   <th>الإجمالي</th>
+                  <th>المقاس الستاندرد</th>
+                  <th>وحدة المقاس</th>
                   <th>حذف</th>
                 </tr>
               </thead>
@@ -503,8 +507,8 @@
               <thead>
                 <tr>
                   <th>التاريخ</th>
-                  <th>كود المنتج</th>
-                  <th>اسم المنتج</th>
+                  <th>كود المشروع</th>
+                  <th>اسم المشروع</th>
                   <th>كود اللعبة</th>
                   <th>اسم اللعبة (تلقائي)</th>
                   <th>كود العامل</th>
@@ -564,7 +568,8 @@
             <table class="data-table min-w-[1200px]">
               <thead>
                 <tr>
-                  <th>كود واسم المنتج</th>
+                  <th>كود المشروع</th>
+                  <th>اسم المشروع</th>
                   <th>كود العامل</th>
                   <th>اسم العامل (تلقائي)</th>
                   <th>ساعات اليوم</th>
@@ -753,9 +758,43 @@
       const c = String(code || '').trim().toLowerCase();
       return state.matCatalog.find(x => String(x.code).trim().toLowerCase() === c) || null;
     }
+    // مفتاح الربط الوحيد: projectCode (مطابقة تامة، والكود الفارغ لا يطابق شيئاً)
+    const pcOf = v => String(v ?? '').trim();
+    const samePc = (a, b) => pcOf(a) !== '' && pcOf(a) === pcOf(b);
+    const LINKED = ['matMoves', 'laborLogs', 'installations', 'machineLogs'];
+    const projectByCode = code => state.projects.find(x => samePc(x.code, code)) || null;
     function getProjectName(code) {
-      const p = state.projects.find(x => String(x.code) === String(code));
+      const p = projectByCode(code);
       return p ? p.name : '';
+    }
+    function setLink(r, p, code) {
+      r.projectCode = pcOf(code);
+      if (p) { r.projectName = p.name || ''; r.projectId = p.projectId; }
+      else { delete r.projectName; delete r.projectId; }
+    }
+    // يضيف projectId ثابتاً للمشاريع ويكمّل projectCode / projectName في السجلات القديمة (لا يلمس snap)
+    function linkProjects(st) {
+      const ids = new Set((st.projects || []).map(p => p.projectId).filter(Boolean)), byCode = new Map(), byId = new Map();
+      (st.projects || []).forEach(p => {
+        if (!p.projectId) { let id = 'P-' + pcOf(p.code), n = 1; while (ids.has(id)) id = 'P-' + pcOf(p.code) + '-' + (++n); p.projectId = id; ids.add(id); }
+        const c = pcOf(p.code); if (c && !byCode.has(c)) byCode.set(c, p);
+        byId.set(p.projectId, p);
+      });
+      LINKED.forEach(k => (st[k] || []).forEach(r => {
+        if (!pcOf(r.projectCode) && r.projectId && byId.has(r.projectId)) r.projectCode = pcOf(byId.get(r.projectId).code);
+        const p = byCode.get(pcOf(r.projectCode));
+        if (p) { r.projectName = p.name || ''; r.projectId = p.projectId; }
+      }));
+    }
+    const linkedCount = code => LINKED.reduce((n, k) => n + (state[k] || []).filter(r => samePc(r.projectCode, code)).length, 0);
+    // خليتا «كود المشروع» و«اسم المشروع»: الاثنتان من قائمة المشاريع المسجّلة وتتزامنان معاً
+    function projectCells(k, i, r) {
+      const cur = pcOf(r.projectCode), known = !!projectByCode(cur);
+      const opts = label => '<option value="">— اختر —</option>' + state.projects.filter(p => pcOf(p.code)).map(p => `<option value="${esc(pcOf(p.code))}" ${samePc(p.code, cur) ? 'selected' : ''}>${esc(label(p))}</option>`).join('') +
+        (cur && !known ? `<option value="${esc(cur)}" selected>${esc(label({ code: cur, name: (r.projectName || '') + ' (غير مسجّل)' }))}</option>` : '');
+      const on = `onchange="setRowProject('${k}',${i},this.value)"`;
+      return `<td><select class="input-ui w-24" aria-label="كود المشروع" ${on}>${opts(p => pcOf(p.code))}</select></td>
+          <td><select class="input-ui min-w-[140px]" aria-label="اسم المشروع" ${on}>${opts(p => (p.name || 'بدون اسم') + (state.projects.filter(x => x.name === p.name).length > 1 || !p.name ? ' — ' + pcOf(p.code) : ''))}</select></td>`;
     }
     function getWorker(code) {
       return state.workers.find(w => String(w.code) === String(code)) || null;
@@ -782,6 +821,8 @@
         g.totalMin = SUB_WS.reduce((a, w) => a + num(g.wsMin[w[0]]), 0) + num(g.otherMin);
         g.hours = g.totalMin / 60;
       });
+      (st.projects || []).forEach(migrateProject);
+      linkProjects(st);
       (st.mainGames || []).forEach(g => { if (g.hoursMin === undefined) g.hoursMin = Math.round(num(g.hours) * 60); g.hours = num(g.hoursMin) / 60; });
       return st;
     }
@@ -813,6 +854,49 @@
       return { totalExp, autoHours, hours, mult, rate };
     }
 
+    const gk = v => String(v ?? '').trim().toLowerCase();
+    function migrateProject(p) {
+      if (Array.isArray(p.items)) return;
+      const c = String(p.code || '').trim();
+      const codes = [...new Set([...state.matMoves, ...state.laborLogs].filter(r => samePc(r.projectCode, c) && gk(r.gameCode)).map(r => String(r.gameCode).trim()))];
+      const byName = allGames().find(g => gk(g.name) === gk(p.name));
+      p.items = [{ productId: codes.length === 1 ? codes[0] : (!codes.length && byName ? byName.code : ''), qty: '' }];
+    }
+    function stdSize(pCode, it) {
+      const l = state.matMoves.filter(m => gk(m.gameCode) === gk(it.productId) && num(m.standardSize) > 0);
+      const m = l.filter(x => samePc(x.projectCode, pCode)).pop() || l.pop();
+      return m ? { v: num(m.standardSize), u: m.sizeUnit || 'م' } : { v: num(it.std), u: it.unit || '' };
+    }
+    // البنود = الألعاب الموجودة فعلاً في حركات نفس projectCode فقط. p.items تحفظ فقط الكمية/المقاس المعدّل لكل لعبة.
+    const gameKeys = pCode => {
+      const m = new Map();
+      [state.matMoves, state.laborLogs, state.machineLogs].forEach(a => (a || []).forEach(r => { if (samePc(r.projectCode, pCode) && !m.has(gk(r.gameCode))) m.set(gk(r.gameCode), String(r.gameCode ?? '').trim()); }));
+      return m;
+    };
+    const rowsOf = (list, pCode, key) => (list || []).filter(r => samePc(r.projectCode, pCode) && gk(r.gameCode) === key);
+    function projectRows(p, pCode, qty) {
+      const ov = num(p.ohOverride) > 0 ? num(p.ohOverride) : 1;
+      return [...gameKeys(pCode)].map(([key, code]) => {
+        const it = (p.items || []).find(x => gk(x.productId) === key) || { productId: code };
+        const mult = cfg().qtyMode === 'total' ? 1 : (num(it.qty) || qty);
+        const logs = rowsOf(state.laborLogs, pCode, key), ws = {};
+        const mat = rowsOf(state.matMoves, pCode, key).reduce((s, m) => s + num(m.qty) * num(m.unitPrice), 0) * mult;
+        const lab = logs.reduce((s, l) => s + num(l.hours) * mfgRate(l.mfgCode, l.workerCode), 0) * mult;
+        const mach = rowsOf(state.machineLogs, pCode, key).reduce((s, x) => s + num(x.hours) * machineRate(x.machineCode), 0) * mult;
+        const hours = logs.reduce((s, l) => s + num(l.hours), 0) * mult;
+        let oh = 0;
+        WORKSHOPS.forEach(w => {
+          const h = logs.reduce((s, l) => (getWorker(l.workerCode) || {}).workshop === w ? s + num(l.hours) : s, 0) * mult;
+          const cost = h * getWorkshopOhInfo(w).rate;
+          ws[w] = { hours: h, cost }; oh += cost * ov;
+        });
+        const std = key ? stdSize(pCode, it) : { v: 0, u: '' }, act = num(it.actualSize);
+        const factor = num(it.customSizeFactor) > 0 ? num(it.customSizeFactor) : (std.v > 0 && act > 0 ? act / std.v : 1);
+        const mfg = mat + lab + oh + mach;
+        return { productId: code, name: key ? (getGameName(code) || code) : 'بنود بدون كود لعبة', qty: num(it.qty) || qty, mult, hours, mat, lab, oh, mach, ws, mfg, std: std.v, unit: std.u, act, factor, diff: mfg * (factor - 1) };
+      });
+    }
+
     function calcProject(p) {
       if (p.closed && p.snap) {
         const q0 = Math.max(1, num(p.qty)), ts = num(p.salePrice) * q0;
@@ -820,47 +904,34 @@
       }
       const pCode = String(p.code || '').trim();
       const qty = Math.max(1, num(p.qty));
-      const div = cfg().qtyMode === 'total' ? qty : 1;
-      const matUnit = state.matMoves.filter(m => String(m.projectCode).trim() === pCode)
-        .reduce((s, m) => s + (num(m.qty) * num(m.unitPrice)), 0) / div;
-
-      const logs = state.laborLogs.filter(l => String(l.projectCode).trim() === pCode);
-      const laborUnit = logs.reduce((s, l) => s + (num(l.hours) * mfgRate(l.mfgCode, l.workerCode)), 0) / div;
-
+      const rows = projectRows(p, pCode, qty);
+      const sum = k => rows.reduce((s, r) => s + r[k], 0);
+      const matUnit = sum('mat') / qty, laborUnit = sum('lab') / qty, machUnit = sum('mach') / qty, ohUnit = sum('oh') / qty, sizeDiff = sum('diff');
       const wsBreakdown = {};
       let rawOhUnit = 0;
       WORKSHOPS.forEach(ws => {
-        const wsHours = logs.reduce((s, l) => {
-          const w = getWorker(l.workerCode);
-          return (w && w.workshop === ws) ? s + num(l.hours) : s;
-        }, 0) / div;
-        const wsCost = wsHours * getWorkshopOhInfo(ws).rate;
-        wsBreakdown[ws] = { hours: wsHours, cost: wsCost };
-        rawOhUnit += wsCost;
+        const t = k => rows.reduce((s, r) => s + r.ws[ws][k], 0) / qty;
+        wsBreakdown[ws] = { hours: t('hours'), cost: t('cost') };
+        rawOhUnit += wsBreakdown[ws].cost;
       });
-
-      const ohOverride = num(p.ohOverride) > 0 ? num(p.ohOverride) : 1;
-      const ohUnit = rawOhUnit * ohOverride;
-      const machUnit = (state.machineLogs || []).filter(x => String(x.projectCode).trim() === pCode)
-        .reduce((s, x) => s + num(x.hours) * machineRate(x.machineCode), 0) / div;
 
       const mfgUnitCost = matUnit + laborUnit + ohUnit + machUnit;
       const mfgOrderCost = mfgUnitCost * qty;
 
-      const siteTotal = state.installations.filter(i => String(i.projectCode).trim() === pCode)
+      const siteTotal = state.installations.filter(i => samePc(i.projectCode, pCode))
         .reduce((s, i) => {
           const w = getWorker(i.workerCode);
           return s + (workerDaily(w) * num(i.days)) + num(i.transport) + num(i.petty);
         }, 0);
 
-      const afterSales = (mfgOrderCost + siteTotal) * (num(p.afterSalesPct) / 100);
-      const finalCost = mfgOrderCost + siteTotal + afterSales;
+      const afterSales = (mfgOrderCost + sizeDiff + siteTotal) * (num(p.afterSalesPct) / 100);
+      const finalCost = mfgOrderCost + sizeDiff + siteTotal + afterSales;
       const totalSales = num(p.salePrice) * qty;
       const netProfit = totalSales - (finalCost + num(p.commission));
       const tm = Math.min(90, Math.max(0, num(cfg().targetMargin))) / 100;
       const suggested = (finalCost + num(p.commission)) / (1 - tm) / qty;
 
-      return { matUnit, laborUnit, rawOhUnit, ohUnit, machUnit, wsBreakdown, mfgUnitCost, mfgOrderCost, siteTotal, afterSales, finalCost, totalSales, netProfit, suggested };
+      return { matUnit, laborUnit, rawOhUnit, ohUnit, machUnit, wsBreakdown, mfgUnitCost, mfgOrderCost, siteTotal, afterSales, finalCost, totalSales, netProfit, suggested, rows, sizeDiff };
     }
 
     function refreshDatalistsAndFilters() {
@@ -873,7 +944,7 @@
       fg.innerHTML = '<option value="">كل الألعاب</option>' + allGames().map(g => `<option value="${esc(g.code)}" ${g.code===gVal?'selected':''}>${esc(g.code)} - ${esc(g.name)}</option>`).join('');
 
       const mp = document.getElementById('matFilterProject'), mpVal = mp.value;
-      mp.innerHTML = '<option value="">فلتر: كل المنتجات</option>' + state.projects.map(p => `<option value="${esc(p.code)}" ${p.code===mpVal?'selected':''}>${esc(p.code)} - ${esc(p.name)}</option>`).join('');
+      mp.innerHTML = '<option value="">فلتر: كل المشاريع</option>' + state.projects.map(p => `<option value="${esc(p.code)}" ${p.code===mpVal?'selected':''}>${esc(p.code)} - ${esc(p.name)}</option>`).join('');
 
       const mg = document.getElementById('matFilterGame'), mgVal = mg.value;
       mg.innerHTML = '<option value="">فلتر: كل الألعاب</option>' + allGames().map(g => `<option value="${esc(g.code)}" ${g.code===mgVal?'selected':''}>${esc(g.code)} - ${esc(g.name)}</option>`).join('');
@@ -902,9 +973,11 @@
     function pjFiltered() {
       const val = id => (document.getElementById(id) || {}).value || '';
       const qs = [val('pjSearch'), val('gSearch')].map(x => x.trim().toLowerCase()).filter(Boolean), sales = val('pjSales'), st = val('pjStatus');
+      // لو نص البحث يطابق كود مشروع تماماً يُعرض هذا المشروع فقط، وإلا يبحث في الاسم/العميل/السيلز (بدون مطابقة جزئية للأكواد)
+      const exact = qs.map(q => ({ q, hit: state.projects.some(p => pcOf(p.code).toLowerCase() === q) }));
       return state.projects.map((p, i) => ({ p, i })).filter(({ p }) => {
-        const hay = `${p.code} ${p.name} ${p.client} ${p.sales}`.toLowerCase();
-        return qs.every(q => hay.includes(q)) && (!sales || String(p.sales || '') === sales) && (!st || (st === 'closed') === !!p.closed);
+        const hay = `${p.name || ''} ${p.client || ''} ${p.sales || ''}`.toLowerCase();
+        return exact.every(({ q, hit }) => hit ? pcOf(p.code).toLowerCase() === q : hay.includes(q)) && (!sales || String(p.sales || '') === sales) && (!st || (st === 'closed') === !!p.closed);
       });
     }
     function pjResolve(list) {
@@ -938,29 +1011,115 @@
       }).join('') || '<p class="text-sm opacity-60 p-3">لا توجد مشاريع مطابقة.</p>';
       renderProjectDetail(idx, calcs[idx]);
     }
+    const pjSel = new Set();
+    const rowId = (p, r) => p.code + '|' + r.productId;
+    const pjRo = () => !!(window.__ro && window.__ro.projects);
+    const pjBox = (l, v, cls = '', sub = '') => `<div class="pj-stat"><span>${l}</span><b class="${cls}">${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+    const pjCard = (n, title, body, extra = '', attrs = '') => `<div class="surface rounded-2xl p-4 ${extra}" ${attrs}><h3 class="pj-h"><i>${n}</i>${title}</h3>${body}</div>`;
+    const mini = (head, rows) => `<div class="overflow-x-auto mt-1"><table class="data-table"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(v => `<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    function lineDetail(p, r) {
+      const code = pcOf(p.code), key = gk(r.productId), x = r.mult || 1;
+      const mats = rowsOf(state.matMoves, code, key), logs = rowsOf(state.laborLogs, code, key), mach = rowsOf(state.machineLogs, code, key);
+      let out = x !== 1 ? `<p class="text-[11px] opacity-70">الكميات أدناه للقطعة الواحدة، والقيم مضروبة × ${x}.</p>` : '';
+      if (mats.length) out += `<p class="text-xs font-bold mt-2">الخامات (${mats.length})</p>` + mini(['التاريخ', 'السند', 'الخامة', 'الكمية', 'سعر الوحدة', 'القيمة'],
+        mats.map(m => [esc(m.date), esc(m.docNo), esc(m.name || m.itemCode), `${esc(m.qty)} ${esc(m.unit)}`, fmt(m.unitPrice), fmt(num(m.qty) * num(m.unitPrice) * x)]));
+      if (logs.length) out += `<p class="text-xs font-bold mt-2">الساعات (${logs.length})</p>` + mini(['التاريخ', 'العامل', 'الورشة', 'الساعات', 'الأجر'],
+        logs.map(l => { const w = getWorker(l.workerCode); return [esc(l.date), esc(w ? w.name : l.workerCode), esc(w ? w.workshop : '—'), esc(l.hours), fmt(num(l.hours) * mfgRate(l.mfgCode, l.workerCode) * x)]; }));
+      if (mach.length) out += `<p class="text-xs font-bold mt-2">الماكينات (${mach.length})</p>` + mini(['التاريخ', 'الماكينة', 'الساعات', 'التكلفة'],
+        mach.map(m => [esc(m.date), esc(m.machineCode), esc(m.hours), fmt(num(m.hours) * machineRate(m.machineCode) * x)]));
+      return out;
+    }
+    function blockData(i, p, c) {
+      const field = (label, f, type, attrs = '') => `<label class="pj-f"><span>${label}</span><input class="input-ui" ${type === 'n' ? 'type="number"' : ''} ${attrs} value="${esc(p[f])}" onchange="upd('projects',${i},'${f}',this.value)"/></label>`;
+      const lock = p.closed ? 'disabled' : '';
+      const sizeInp = (k, f, v) => `<input type="number" step="any" min="0" class="input-ui w-24" ${lock} value="${esc(v || '')}" onchange="pjItem(${i},${k},'${f}',this.value)"/>`;
+      const sizes = (c.rows || []).length ? `<p class="text-xs font-bold mt-3 mb-1">الكمية والمقاس المعدّل لكل لعبة مرتبطة</p>` + mini(['اللعبة', 'الكمية', 'المقاس الستاندرد', 'المقاس المعدّل'],
+        c.rows.map((r, k) => [`<b>${esc(r.name)}</b>`, sizeInp(k, 'qty', r.qty), r.std ? esc(r.std + ' ' + r.unit) : '—', r.productId ? sizeInp(k, 'actualSize', r.act) : '—'])) : '';
+      const dup = pcOf(p.code) && state.projects.filter(x => samePc(x.code, p.code)).length > 1;
+      return pjCard(1, 'بيانات المشروع', `<div class="pj-grid">${field('كود المشروع', 'code', '', lock)}${field('اسم المشروع', 'name')}${field('العميل', 'client')}${pjBox('الحالة', p.closed ? '🔒 مقفل' : 'مفتوح', p.closed ? 'text-amber-600' : 'text-emerald-600', p.closed ? 'بتاريخ ' + esc(p.closedAt || '') : '')}${field('الكمية', 'qty', 'n', 'min="1" ' + lock)}${field('اسم السيلز', 'sales')}${field('سعر البيع للوحدة', 'salePrice', 'n')}${field('عمولة السيلز', 'commission', 'n')}${field('خدمة ما بعد البيع %', 'afterSalesPct', 'n', 'step="0.1" ' + lock)}${field('معامل أوفرهيد يدوي', 'ohOverride', 'n', 'step="0.05" ' + lock)}</div>
+        ${dup ? '<p class="text-xs text-red-600 font-bold mt-2">⚠️ هذا الكود مستخدم في أكثر من مشروع، غيّر كود أحدهما حتى لا تتداخل البنود.</p>' : ''}${sizes}`, '', 'data-edit' + (pjRo() ? ' inert' : ''));
+    }
+    function blockItems(p, c) {
+      const code = pcOf(p.code), head = `<p class="text-xs opacity-70 mb-2">${p.closed ? '🔒 أرقام مثبتة من لقطة الإقفال.' : 'من صفحات الخامات والساعات والتركيب، لنفس كود المشروع فقط.'}</p>`;
+      if (!c.rows) return pjCard(2, 'البنود المرتبطة بالمشروع', head + '<p class="text-sm">لقطة قديمة بدون تفصيل للبنود؛ الإجماليات المثبتة في ملخص التكاليف.</p>');
+      const site = p.closed ? [] : state.installations.filter(x => samePc(x.projectCode, code));
+      const siteHtml = site.length ? `<details class="mt-3"><summary class="cursor-pointer text-xs font-bold">🚚 التركيب والنقل (${site.length}) — ${fmt(c.siteTotal)} ج</summary>${mini(['العامل', 'الأيام', 'أجر التركيب', 'النقل', 'نثرية'],
+        site.map(x => { const w = getWorker(x.workerCode); return [esc(w ? w.name : x.workerCode), esc(x.days), fmt(workerDaily(w) * num(x.days)), fmt(x.transport), fmt(x.petty)]; }))}</details>` : '';
+      if (!c.rows.length) return pjCard(2, 'البنود المرتبطة بالمشروع', head + `<div class="pj-empty"><b>0</b>بنود مرتبطة بالكود «${esc(code || '—')}»<small>سجّل خامات أو ساعات بهذا الكود لتظهر هنا.</small></div>` + siteHtml);
+      const body = c.rows.map((r, k) => {
+        const hours = r.hours ?? WORKSHOPS.reduce((s, w) => s + ((r.ws[w] || {}).hours || 0), 0);
+        return `<tr><td><input type="checkbox" aria-label="تحديد" ${pjSel.has(rowId(p, r)) ? 'checked' : ''} onchange="pjCheck(${pjIdx},${k})"/></td><td class="font-bold">${esc(r.productId || '—')}</td><td class="font-bold text-brand-600">${esc(r.name)}</td><td>${fmt(r.mat)}</td><td>${fmt(hours)}</td><td>${fmt(r.lab)}</td><td>${fmt(r.oh)}</td><td class="font-bold">${fmt(r.mfg)}</td></tr>`;
+      }).join('');
+      const details = p.closed ? '' : c.rows.map(r => `<details class="mt-2"><summary class="cursor-pointer text-xs font-bold text-brand-600">تفاصيل خامات وساعات: ${esc(r.name)}</summary>${lineDetail(p, r)}</details>`).join('');
+      return pjCard(2, 'البنود المرتبطة بالمشروع', head + `<div class="overflow-x-auto"><table class="data-table min-w-[700px]"><thead><tr><th>تحديد</th><th>كود اللعبة</th><th>اسم اللعبة</th><th>الخامات</th><th>الساعات</th><th>الأجور</th><th>الأوفرهيد</th><th>تكلفة التصنيع</th></tr></thead><tbody>${body}</tbody></table></div>${details}${siteHtml}`);
+    }
+    function pjTotals(p, c) {
+      const rows = c.rows || [], picked = rows.filter(r => pjSel.has(rowId(p, r))), list = picked.length ? picked : rows;
+      const q = Math.max(1, num(p.qty)), ov = num(p.ohOverride) > 0 ? num(p.ohOverride) : 1;
+      const tot = (k, unit) => c.rows ? list.reduce((s, r) => s + num(r[k]), 0) : num(unit) * q;
+      const all = rows.reduce((s, r) => s + r.mfg, 0), share = picked.length ? (all ? tot('mfg') / all : 0) : 1;
+      const mat = tot('mat', c.matUnit), lab = tot('lab', c.laborUnit), oh = tot('oh', c.ohUnit), mach = tot('mach', c.machUnit), site = num(c.siteTotal) * share;
+      const diff = c.rows ? list.reduce((s, r) => s + num(r.diff), 0) : num(c.sizeDiff);
+      const after = picked.length ? (mat + lab + oh + mach + diff + site) * num(p.afterSalesPct) / 100 : num(c.afterSales);
+      const final = picked.length ? mat + lab + oh + mach + diff + site + after : num(c.finalCost);
+      const ws = WORKSHOPS.map(w => [w, c.rows ? list.reduce((s, r) => s + ((r.ws[w] || {}).cost || 0), 0) * ov : num(((c.wsBreakdown || {})[w] || {}).cost) * q * ov]);
+      return { picked: picked.length, mat, lab, oh, mach, site, diff, after, final, ws };
+    }
+    function blockSummary(p, c) {
+      const t = pjTotals(p, c);
+      return pjCard(3, 'ملخص التكاليف', `<p class="text-xs font-bold mb-2">${t.picked ? 'البنود المحددة فقط (التركيب والنقل موزّع بنسبة تكلفة التصنيع)' : 'المشروع بالكامل'}</p>
+        <div class="pj-grid">${pjBox('إجمالي الخامات', fmt(t.mat))}${pjBox('إجمالي الأجور', fmt(t.lab))}${pjBox('إجمالي أوفرهيد الورش', fmt(t.oh))}${t.mach ? pjBox('الماكينات', fmt(t.mach)) : ''}${pjBox('التركيب والنقل', fmt(t.site), 'text-amber-600')}${pjBox('فرق المقاس', fmt(t.diff))}${pjBox('خدمة ما بعد البيع', fmt(t.after), '', esc(p.afterSalesPct || 0) + '%')}${pjBox('التكلفة النهائية', fmt(t.final), 'text-brand-600')}</div>
+        <p class="text-xs font-bold mt-3 mb-1">تفصيل أوفرهيد الورش</p><div class="pj-grid pj-ws">${t.ws.map(([w, v]) => pjBox(w, fmt(v))).join('')}</div>
+        <p class="text-xs font-bold mt-3 mb-1">التسعير (للمشروع بالكامل)</p><div class="pj-grid">${pjBox('تصنيع القطعة الواحدة', fmt(c.mfgUnitCost))}${pjBox('إجمالي المبيعات', fmt(c.totalSales))}${pjBox('صافي الربح', fmt(c.netProfit), c.netProfit >= 0 ? 'text-emerald-600' : 'text-red-600', c.totalSales ? (c.netProfit / c.totalSales * 100).toFixed(1) + '%' : '')}${pjBox('السعر المقترح للقطعة', fmt(c.suggested))}</div>`, 'pj-final');
+    }
+    function blockActions(i, p) {
+      const b = (fn, label, cls = '', edit = true) => `<button type="button" onclick="${fn}(${i})" ${edit ? 'data-edit' + (pjRo() ? ' inert' : '') : ''} class="px-3 py-2 rounded-xl surface text-sm font-bold ${cls}">${label}</button>`;
+      return `<div class="surface rounded-2xl p-2 pj-bar" role="toolbar" aria-label="إجراءات المشروع">
+        ${b('pjSave', '💾 حفظ', 'pj-save')}${p.closed ? b('reopenProject', '🔓 فتح المشروع', 'text-amber-600') : b('closeProject', '🔒 إقفال (لقطة)', 'text-emerald-600')}${b('applySuggested', '✅ السعر المقترح')}${b('pjPrint', '🖨️ طباعة', '', false)}${b('pjExport', '📤 تصدير Excel', '', false)}${b('pjDelete', '✕ حذف', 'text-red-500 pj-del')}</div>`;
+    }
+    window.pjItem = (i, k, f, v) => {
+      const p = state.projects[i]; if (p.closed) return;
+      const r = calcProject(p).rows[k]; if (!r) return;
+      p.items = p.items || [];
+      let it = p.items.find(x => gk(x.productId) === gk(r.productId));
+      if (!it) p.items.push(it = { productId: r.productId, qty: '' });
+      it[f] = num(v) > 0 ? num(v) : '';
+      if (f === 'actualSize') { const s = stdSize(pcOf(p.code), it); it.std = s.v; it.unit = s.u; if (!s.v && it[f]) toast('سجّل المقاس الستاندرد لهذه اللعبة في حركة المخازن أولاً'); }
+      renderAll();
+    };
+    window.pjCheck = (i, k) => {
+      const p = state.projects[i], key = rowId(p, calcProject(p).rows[k]);
+      pjSel.has(key) ? pjSel.delete(key) : pjSel.add(key);
+      renderProjects();
+    };
+    window.pjSave = () => { saveState(); toast('تم الحفظ ✔'); };
+    function pjReport(p) {
+      const c = calcProject(p), t = pjTotals(p, c);
+      const info = [['كود المشروع', p.code], ['اسم المشروع', p.name], ['العميل', p.client], ['الحالة', p.closed ? 'مقفل ' + (p.closedAt || '') : 'مفتوح'], ['الكمية', num(p.qty)]];
+      const items = (c.rows || []).map(r => [r.productId, r.name, r2n(r.mat), r2n(r.hours ?? WORKSHOPS.reduce((s, w) => s + ((r.ws[w] || {}).hours || 0), 0)), r2n(r.lab), r2n(r.oh), r2n(r.mfg)]);
+      const totals = [['إجمالي الخامات', t.mat], ['إجمالي الأجور', t.lab], ['أوفرهيد الورش', t.oh], ...t.ws.map(([w, v]) => ['— أوفرهيد ' + w, v]), ['الماكينات', t.mach], ['التركيب والنقل', t.site], ['فرق المقاس', t.diff], ['خدمة ما بعد البيع', t.after], ['التكلفة النهائية', t.final]].map(([l, v]) => [l, r2n(v)]);
+      return { info, head: ['كود اللعبة', 'اسم اللعبة', 'الخامات', 'الساعات', 'الأجور', 'الأوفرهيد', 'تكلفة التصنيع'], items, totals, partial: t.picked };
+    }
+    const r2n = v => Math.round(num(v) * 100) / 100;
+    window.pjPrint = i => {
+      const d = pjReport(state.projects[i]), tr = rows => rows.map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('');
+      document.getElementById('print-area').innerHTML = `<h2 style="font-size:20px;font-weight:bold;margin-bottom:8px;">تقرير تكلفة المشروع${d.partial ? ' (البنود المحددة)' : ''}</h2>
+        <table class="data-table">${tr(d.info)}</table><h3 style="font-weight:bold;margin:12px 0 6px;">البنود المرتبطة</h3>
+        <table class="data-table"><thead><tr>${d.head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${tr(d.items) || '<tr><td colspan="7">0 بنود مرتبطة بهذا الكود</td></tr>'}</tbody></table>
+        <h3 style="font-weight:bold;margin:12px 0 6px;">ملخص التكاليف</h3><table class="data-table">${tr(d.totals)}</table>`;
+      window.print();
+    };
+    window.pjExport = i => {
+      if (typeof XLSX === 'undefined') { toast('مكتبة Excel غير محمّلة'); return; }
+      const p = state.projects[i], d = pjReport(p);
+      const ws = XLSX.utils.aoa_to_sheet([...d.info, [], d.head, ...d.items, [], ...d.totals]);
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'المشروع'); wb.Workbook = { Views: [{ RTL: true }] };
+      XLSX.writeFile(wb, 'project-' + (pcOf(p.code).replace(/[^\p{L}\p{N}_-]/gu, '_') || 'x') + '.xlsx'); toast('تم التصدير ✔');
+    };
     function renderProjectDetail(i, c) {
       const root = document.getElementById('pj-detail'), p = state.projects[i];
-      root.inert = !!(window.__ro && window.__ro.projects);
-      if (!p) { root.innerHTML = '<div class="surface rounded-2xl p-6 text-sm opacity-70">اختر منتجاً من القائمة أو أضف مشروعاً جديداً.</div>'; return; }
-      const field = (label, f, type, attrs = '') => `<label class="pj-f"><span>${label}</span><input class="input-ui" ${type === 'n' ? 'type="number"' : ''} ${attrs} value="${esc(p[f])}" onchange="upd('projects',${i},'${f}',this.value)"/></label>`;
-      const stat = (label, v, cls = '', sub = '') => `<div class="pj-stat"><span>${label}</span><b class="${cls}">${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
-      const card = (n, title, body, extra = '') => `<div class="surface rounded-2xl p-4 ${extra}"><h3 class="pj-h"><i>${n}</i>${title}</h3>${body}</div>`;
-      const wsb = c.wsBreakdown || {};
-      root.innerHTML =
-        card(1, 'البيانات الأساسية', `<div class="pj-grid">${field('الكود', 'code')}${field('اسم المنتج', 'name')}${field('اسم السيلز', 'sales')}${field('الكمية', 'qty', 'n', 'min="1"')}${field('العميل', 'client')}${field('سعر البيع للوحدة', 'salePrice', 'n')}</div>
-          ${p.closed ? `<p class="text-xs text-amber-600 font-bold mt-2">🔒 المشروع مقفل بتاريخ ${esc(p.closedAt || '')} وتكاليفه مجمدة.</p>` : ''}`) +
-        card(2, 'بنود التكلفة الأساسية (للقطعة الواحدة)', `<div class="pj-grid">${stat('الخامات', fmt(c.matUnit))}${stat('الأجور', fmt(c.laborUnit))}${stat('الأوفرهيد', fmt(c.ohUnit), 'text-brand-600')}${num(c.machUnit) ? stat('الماكينات', fmt(c.machUnit)) : ''}</div>
-          <div class="text-xs font-bold mt-3 mb-1">تفصيل أوفرهيد الورش</div>
-          <div class="pj-grid pj-ws">${WORKSHOPS.map(ws => stat(ws, fmt((wsb[ws] || {}).cost), '', fmt((wsb[ws] || {}).hours) + ' ساعة')).join('')}</div>
-          <div class="pj-grid mt-2">${field('استثناء أوفرهيد يدوي (معامل)', 'ohOverride', 'n', 'step="0.05"')}</div>`) +
-        card(3, 'خدمة ما بعد البيع', `<div class="pj-grid">${field('النسبة %', 'afterSalesPct', 'n', 'step="0.1"')}${stat('القيمة (للكمية كلها)', fmt(c.afterSales), '', 'تُحسب على التصنيع + التركيب والنقل')}</div>`) +
-        card(4, 'تكلفة التصنيع', `<div class="pj-grid">${stat('للقطعة الواحدة', fmt(c.mfgUnitCost))}${stat('للكمية كلها', fmt(c.mfgOrderCost), 'text-brand-600')}</div>`) +
-        card(5, 'النتائج النهائية والتسعير', `<div class="pj-grid">${stat('التركيب + النقل + الإدارية', fmt(c.siteTotal), 'text-amber-600', 'تشمل المصاريف النثرية للموقع')}${field('عمولة السيلز', 'commission', 'n')}${stat('التكلفة النهائية', fmt(c.finalCost) + ' ج', '', 'لا تشمل العمولة')}${stat('صافي الربح', fmt(c.netProfit) + ' ج', c.netProfit >= 0 ? 'text-emerald-600' : 'text-red-600', 'بعد خصم العمولة')}${stat('السعر المقترح للوحدة', fmt(c.suggested) + ' ج', 'text-brand-600')}</div>
-          <div class="pj-actions">
-            <button type="button" onclick="applySuggested(${i})" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-sm font-bold">✅ تطبيق السعر المقترح</button>
-            ${p.closed ? `<button type="button" onclick="reopenProject(${i})" class="px-4 py-2 rounded-xl surface text-sm font-bold text-amber-600">🔒 فتح المشروع</button>` : `<button type="button" onclick="closeProject(${i})" class="px-4 py-2 rounded-xl surface text-sm font-bold text-emerald-600">🔒 قفل المشروع</button>`}
-            <button type="button" onclick="pjDelete(${i})" class="px-4 py-2 rounded-xl surface text-sm font-bold text-red-500 pj-del">✕ حذف المشروع</button>
-          </div>`, 'pj-final');
+      if (!p) { root.innerHTML = '<div class="surface rounded-2xl p-6 text-sm opacity-70">لا يوجد مشروع مطابق. اختر من القائمة أو أضف مشروعاً جديداً.</div>'; return; }
+      root.innerHTML = blockData(i, p, c) + blockItems(p, c) + blockSummary(p, c) + blockActions(i, p);
     }
     window.renderProjectsView = renderProjects;
     window.pjPick = i => { pjIdx = i; pjCode = state.projects[i].code; renderProjects(); };
@@ -1056,6 +1215,7 @@
                           <div class="font-bold truncate">${esc(r.matName || r.matCode || '—')}</div>
                           <div class="text-[10px] opacity-70">${esc(r.matCode ? '['+r.matCode+'] ' : '')}${esc(r.qty)} ${esc(r.unit)}${r.notes ? ' • ' + esc(r.notes) : ''}</div>
                         </div>
+                        <label class="text-[10px] shrink-0">مقاس ستاندرد <input type="number" step="any" min="0" class="input-ui w-16" value="${esc(r.standardSize ?? '')}" onchange="upd('bom',${r.idx},'standardSize',this.value)"/></label>
                         <button onclick="del('bom',${r.idx})" class="text-red-500 font-bold shrink-0">✕</button>
                       </div>`).join('')}
                   </div>
@@ -1068,12 +1228,13 @@
       // العرض الجدولي السريع
       document.getElementById('bom-tbody').innerHTML = filtered.map(b => `<tr>
         <td><input list="dl-games" class="input-ui w-24" value="${esc(b.gameCode)}" onchange="upd('bom',${b.idx},'gameCode',this.value)"/></td>
-        <td class="font-bold text-brand-600">${esc(getGameName(b.gameCode) || '—')}</td>
+        <td class="afc font-bold text-brand-600">${esc(getGameName(b.gameCode) || '—')}</td>
         <td><select class="input-ui w-24" onchange="upd('bom',${b.idx},'workshop',this.value)">${ALL_WS.map(w => `<option ${w===b.workshop?'selected':''}>${w}</option>`).join('')}</select></td>
         <td><input list="dl-matcat" class="input-ui w-24" value="${esc(b.matCode)}" onchange="updBomMatCode(${b.idx},this.value)"/></td>
         <td><input class="input-ui min-w-[130px]" value="${esc(b.matName)}" onchange="upd('bom',${b.idx},'matName',this.value)"/></td>
         <td><select class="input-ui w-24" onchange="upd('bom',${b.idx},'unit',this.value)">${UNITS.map(u => `<option ${u===b.unit?'selected':''}>${u}</option>`).join('')}</select></td>
         <td><input type="number" step="any" class="input-ui w-20" value="${b.qty}" onchange="upd('bom',${b.idx},'qty',this.value)"/></td>
+        <td><input type="number" step="any" min="0" class="input-ui w-20" value="${esc(b.standardSize ?? '')}" onchange="upd('bom',${b.idx},'standardSize',this.value)"/></td>
         <td><input class="input-ui" value="${esc(b.notes)}" onchange="upd('bom',${b.idx},'notes',this.value)"/></td>
         <td><button onclick="del('bom',${b.idx})" class="text-red-500 font-bold">✕</button></td>
       </tr>`).join('');
@@ -1099,21 +1260,22 @@
       const fg = document.getElementById('matFilterGame').value;
       document.getElementById('mat-moves-tbody').innerHTML = state.matMoves
         .map((m, i) => ({ ...m, i }))
-        .filter(m => (!fp || String(m.projectCode) === fp) && (!fg || String(m.gameCode) === fg))
+        .filter(m => (!fp || samePc(m.projectCode, fp)) && (!fg || String(m.gameCode) === fg))
         .map(m => `<tr>
           <td><input type="date" class="input-ui w-32" value="${esc(m.date)}" onchange="upd('matMoves',${m.i},'date',this.value)"/></td>
           <td><input class="input-ui w-20" value="${esc(m.docNo || '')}" onchange="upd('matMoves',${m.i},'docNo',this.value)"/></td>
-          <td><input list="dl-projects" class="input-ui w-20" value="${esc(m.projectCode)}" onchange="upd('matMoves',${m.i},'projectCode',this.value)"/></td>
-          <td class="font-semibold">${esc(getProjectName(m.projectCode) || '—')}</td>
+          ${projectCells('matMoves', m.i, m)}
           <td><input list="dl-games" class="input-ui w-20" value="${esc(m.gameCode)}" onchange="upd('matMoves',${m.i},'gameCode',this.value)"/></td>
-          <td class="font-bold text-brand-600">${esc(getGameName(m.gameCode) || '—')}</td>
+          <td class="afc font-bold text-brand-600">${esc(getGameName(m.gameCode) || '—')}</td>
           <td><input list="dl-matcat" class="input-ui w-20 font-bold" value="${esc(m.itemCode)}" onchange="updMoveItemCode(${m.i},this.value)"/></td>
-          <td><input class="input-ui min-w-[120px]" value="${esc(m.name)}" onchange="upd('matMoves',${m.i},'name',this.value)"/></td>
-          <td><select class="input-ui w-24" onchange="upd('matMoves',${m.i},'unit',this.value)">${UNITS.map(u => `<option ${u===m.unit?'selected':''}>${u}</option>`).join('')}</select></td>
-          <td><input type="number" step="any" class="input-ui w-16" value="${m.qty}" onchange="upd('matMoves',${m.i},'qty',this.value)"/></td>
-          <td><input type="number" step="any" class="input-ui w-20" value="${m.unitPrice}" onchange="upd('matMoves',${m.i},'unitPrice',this.value)"/></td>
+          <td><input class="input-ui min-w-[120px]${mk(m,'name')}" value="${esc(m.name)}" onchange="upd('matMoves',${m.i},'name',this.value)"/>${srcTag(m,'name')}</td>
+          <td><select class="input-ui w-24${mk(m,'unit')}" onchange="upd('matMoves',${m.i},'unit',this.value)">${UNITS.map(u => `<option ${u===m.unit?'selected':''}>${u}</option>`).join('')}</select>${srcTag(m,'unit')}</td>
+          <td><input type="number" step="any" class="input-ui w-16${mk(m,'qty')}" value="${m.qty}" onchange="upd('matMoves',${m.i},'qty',this.value)"/>${srcTag(m,'qty')}${m.gameCode && (m.itemCode || m.name) && !srcVals('matMoves', m).qty ? '<small class="block text-amber-600">غير مسجلة في سجل الخامات</small>' : ''}</td>
+          <td><input type="number" step="any" class="input-ui w-20${mk(m,'unitPrice')}" value="${m.unitPrice}" onchange="upd('matMoves',${m.i},'unitPrice',this.value)"/>${srcTag(m,'unitPrice')}</td>
           <td class="font-bold">${fmt(num(m.qty) * num(m.unitPrice))}</td>
-          <td><button onclick="del('matMoves',${m.i})" class="text-red-500 font-bold">✕</button></td>
+          <td><input type="number" step="any" min="0" class="input-ui w-20${mk(m,'standardSize')}" value="${esc(m.standardSize ?? '')}" onchange="upd('matMoves',${m.i},'standardSize',this.value)"/>${srcTag(m,'standardSize')}</td>
+          <td><select class="input-ui w-20" onchange="upd('matMoves',${m.i},'sizeUnit',this.value)">${['م', 'سم', 'قطعة'].map(u => `<option ${u===m.sizeUnit?'selected':''}>${u}</option>`).join('')}</select></td>
+          <td class="whitespace-nowrap">${undoBtn('matMoves', m.i)}<button onclick="del('matMoves',${m.i})" class="text-red-500 font-bold">✕</button></td>
         </tr>`).join('');
     }
 
@@ -1142,24 +1304,60 @@
       </tr>`).join('');
     }
 
+    // ===== التعبئة الآمنة: لا تكتب فوق قيمة يدوية أو موجودة =====
+    const AF = { matMoves: ['standardSize', 'qty', 'unit', 'unitPrice', 'name'], laborLogs: ['hours'] };
+    const gameRec = (list, code) => list.find(x => String(x.gameCode ?? x.code).trim() === String(code ?? '').trim());
+    function srcVals(k, r) {
+      if (k === 'laborLogs') {
+        const w = getWorker(r.workerCode), g = gameRec(state.subGames, r.gameCode), m = w && g ? num((g.wsMin || {})[w.workshop]) : 0;
+        return { hours: m > 0 ? +(m / 60).toFixed(4) : '' };
+      }
+      const norm = v => String(v ?? '').trim().toLowerCase(), g = norm(r.gameCode), code = norm(r.itemCode), nm = norm(r.name);
+      const it = getMatItem(r.itemCode), ofGame = g ? state.bom.filter(x => norm(x.gameCode) === g) : [];
+      // المطابقة بكود الصنف، ولو مش موجود فباسم الخامة
+      let hit = code ? ofGame.filter(x => norm(x.matCode) === code) : [];
+      if (!hit.length) { const n = norm(it?.name) || nm; hit = n ? ofGame.filter(x => norm(x.matName) === n && (!code || !norm(x.matCode))) : []; }
+      const qty = +hit.reduce((t, x) => t + num(x.qty), 0).toFixed(4);   // نفس الخامة في أكثر من ورشة تُجمع
+      const std = (hit.find(x => num(x.standardSize) > 0) || ofGame.find(x => num(x.standardSize) > 0))?.standardSize;
+      return { standardSize: std || '', qty: qty || '', unit: hit[0]?.unit || it?.unit || '', unitPrice: it?.price || '', name: it?.name || hit[0]?.matName || '' };
+    }
+    function autoFill(k, r) {
+      const v = srcVals(k, r); r.auto = r.auto || {};
+      AF[k].forEach(f => {
+        if (r.man?.[f] || !(r.auto[f] || !r[f] || (f === 'qty' && num(r[f]) === 1))) return;
+        if (v[f]) { r[f] = v[f]; r.auto[f] = 1; } else if (r.auto[f] && f !== 'unit') { r[f] = ''; delete r.auto[f]; }
+      });
+    }
+    function markManual(r, f, v) {
+      r.man = r.man || {}; if (r.auto) delete r.auto[f];
+      if (v === '') delete r.man[f]; else r.man[f] = 1;
+    }
+    window.restoreAuto = (k, i) => {
+      const r = state[k][i], v = srcVals(k, r); let n = 0; r.auto = r.auto || {};
+      AF[k].forEach(f => { if (v[f]) { r[f] = v[f]; r.auto[f] = 1; if (r.man) delete r.man[f]; n++; } });
+      if (!n) toast('لا توجد قيمة افتراضية لهذا السطر'); renderAll();
+    };
+    const mk = (r, f) => r.auto?.[f] ? ' af' : '';
+    const srcTag = (r, f) => r.auto?.[f] ? '<small class="block text-emerald-600">تلقائي</small>' : r.man?.[f] ? '<small class="block opacity-60">يدوي</small>' : '';
+    const undoBtn = (k, i) => `<button title="استعادة القيمة الافتراضية" onclick="restoreAuto('${k}',${i})" class="text-emerald-600 font-bold ml-2">↺</button>`;
+
     function renderLaborLogs() {
       document.getElementById('labor-logs-tbody').innerHTML = state.laborLogs.map((l, i) => {
         const w = getWorker(l.workerCode);
         const rate = mfgRate(l.mfgCode, l.workerCode);
         return `<tr>
           <td><input type="date" class="input-ui w-32" value="${esc(l.date)}" onchange="upd('laborLogs',${i},'date',this.value)"/></td>
-          <td><input list="dl-projects" class="input-ui w-20" value="${esc(l.projectCode)}" onchange="upd('laborLogs',${i},'projectCode',this.value)"/></td>
-          <td class="font-semibold">${esc(getProjectName(l.projectCode) || '—')}</td>
+          ${projectCells('laborLogs', i, l)}
           <td><input list="dl-games" class="input-ui w-20" value="${esc(l.gameCode || '')}" onchange="upd('laborLogs',${i},'gameCode',this.value)"/></td>
-          <td class="text-brand-600 font-semibold">${esc(getGameName(l.gameCode) || '—')}</td>
+          <td class="afc text-brand-600 font-semibold">${esc(getGameName(l.gameCode) || '—')}</td>
           <td><input list="dl-workers" class="input-ui w-20" value="${esc(l.workerCode)}" onchange="upd('laborLogs',${i},'workerCode',this.value)"/></td>
-          <td class="font-semibold">${w ? esc(w.name) : '—'}</td>
+          <td class="afc font-semibold">${w ? esc(w.name) : '—'}</td>
           <td><select class="input-ui w-20" onchange="upd('laborLogs',${i},'mfgCode',this.value)">${state.mfgCodes.map(c => `<option value="${esc(c.code)}" ${c.code===l.mfgCode?'selected':''}>${esc(c.code)}</option>`).join('')}</select></td>
-          <td class="font-bold text-brand-600">${w ? esc(w.workshop) : '—'}</td>
-          <td><input type="number" step="0.25" class="input-ui w-16" value="${l.hours}" onchange="upd('laborLogs',${i},'hours',this.value)"/></td>
-          <td>${fmt(rate)}</td>
-          <td class="font-bold">${fmt(num(l.hours) * rate)}</td>
-          <td><button onclick="del('laborLogs',${i})" class="text-red-500 font-bold">✕</button></td>
+          <td class="afc font-bold text-brand-600">${w ? esc(w.workshop) : '—'}</td>
+          <td><input type="number" step="any" class="input-ui w-20${mk(l,'hours')}" value="${l.hours}" onchange="upd('laborLogs',${i},'hours',this.value)"/>${srcTag(l,'hours')}<small class="block opacity-60">${srcVals('laborLogs', l).hours ? 'الكتالوج: ' + srcVals('laborLogs', l).hours + ' س' : ''}</small></td>
+          <td class="afc">${fmt(rate)}</td>
+          <td class="afc font-bold">${fmt(num(l.hours) * rate)}</td>
+          <td class="whitespace-nowrap">${undoBtn('laborLogs', i)}<button onclick="del('laborLogs',${i})" class="text-red-500 font-bold">✕</button></td>
         </tr>`;
       }).join('');
     }
@@ -1212,7 +1410,7 @@
         const laborCost = dayRate * num(ins.days);
         const rowTotal = laborCost + num(ins.transport) + num(ins.petty);
         return `<tr>
-          <td><input list="dl-projects" class="input-ui w-20" value="${esc(ins.projectCode)}" onchange="upd('installations',${i},'projectCode',this.value)"/><div class="text-xs font-bold mt-1">${esc(getProjectName(ins.projectCode) || '—')}</div></td>
+          ${projectCells('installations', i, ins)}
           <td><input list="dl-workers" class="input-ui w-20" value="${esc(ins.workerCode)}" onchange="upd('installations',${i},'workerCode',this.value)"/></td>
           <td class="font-semibold">${w ? esc(w.name) : '—'}</td>
           <td>${w ? w.dailyHours : 0}</td>
@@ -1229,7 +1427,28 @@
     }
 
     // دوال التحديث العالمية
-    window.upd = (k, i, f, v) => { state[k][i][f] = v; renderAll(); };
+    window.upd = (k, i, f, v) => {
+      if (k === 'projects' && f === 'code') return setProjectCode(i, v);
+      const r = state[k][i];
+      if (k === 'projects' && r.closed && ['qty', 'afterSalesPct', 'ohOverride'].includes(f)) return renderAll();
+      if (f === 'projectCode' && LINKED.includes(k)) return setRowProject(k, i, v);
+      r[f] = v;
+      if (AF[k]) { if (AF[k].includes(f)) markManual(r, f, v); if (['gameCode', 'workerCode', 'name'].includes(f)) autoFill(k, r); }
+      renderAll();
+    };
+    window.setRowProject = (k, i, code) => { const r = state[k][i]; setLink(r, projectByCode(code), code); if (AF[k]) autoFill(k, r); renderAll(); };
+    // تغيير كود المشروع ينقل حركاته معه، ويمنع تكرار الكود
+    async function setProjectCode(i, v) {
+      const p = state.projects[i], next = pcOf(v), old = pcOf(p.code);
+      if (p.closed || next === old) return renderAll();
+      if (!next) { toast('كود المشروع مطلوب'); return renderAll(); }
+      if (state.projects.some(x => x !== p && samePc(x.code, next))) { toast('الكود ' + next + ' مستخدم في مشروع آخر'); return renderAll(); }
+      const orphans = linkedCount(next);
+      if (orphans && !(await uiConfirm('يوجد ' + orphans + ' سطر مسجّل مسبقاً على الكود ' + next + ' وسيتم ربطه بهذا المشروع. متابعة؟'))) return renderAll();
+      const shared = state.projects.some(x => x !== p && samePc(x.code, old));
+      if (!shared) LINKED.forEach(k => (state[k] || []).forEach(r => { if (samePc(r.projectCode, old)) r.projectCode = next; }));
+      p.code = next; pjCode = next; renderAll();
+    }
     window.del = (k, i) => { state[k].splice(i, 1); renderAll(); };
     window.updBomMatCode = (i, code) => {
       state.bom[i].matCode = code;
@@ -1242,14 +1461,10 @@
       renderAll();
     };
     window.updMoveItemCode = (i, code) => {
-      state.matMoves[i].itemCode = code;
-      const item = getMatItem(code);
-      if (item) {
-        state.matMoves[i].name = item.name;
-        state.matMoves[i].unit = item.unit;
-        state.matMoves[i].unitPrice = item.price;
-      }
-      renderAll();
+      const r = state.matMoves[i]; r.itemCode = code; r.auto = r.auto || {};
+      // بيانات الصنف تتبع الكود الجديد، إلا ما عُدّل يدوياً
+      if (getMatItem(code)) ['name', 'unit', 'unitPrice'].forEach(f => { if (!r.man?.[f]) r.auto[f] = 1; });
+      autoFill('matMoves', r); renderAll();
     };
     window.addBomForGame = (gCode) => {
       state.bom.push({ gameCode: gCode, workshop: 'خشب', matCode: '', matName: '', unit: 'متر', qty: 1, notes: '' });
@@ -1328,15 +1543,16 @@
 
     // أزرار الإضافة الأخرى
     safeOn('btnAddProject', 'onclick', () => {
-      const code = String(Math.max(state.projects.length, ...state.projects.map(p => parseInt(p.code, 10) || 0)) + 1);
+      // لا يُعاد استخدام كود له حركات سابقة (مثلاً مشروع محذوف)
+      const code = String(Math.max(state.projects.length, ...[...state.projects.map(p => p.code), ...LINKED.flatMap(k => (state[k] || []).map(r => r.projectCode))].map(c => parseInt(c, 10) || 0)) + 1);
       pjCode = code; pjIdx = state.projects.length; ['pjSearch', 'pjSales', 'pjStatus', 'gSearch'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
-      state.projects.push({ code, name: 'منتج جديد', client: '', sales: '', qty: 1, salePrice: 0, commission: 0, afterSalesPct: 1, ohOverride: 1.0 });
+      state.projects.push({ code, projectId: 'P-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: 'مشروع جديد', items: [], client: '', sales: '', qty: 1, salePrice: 0, commission: 0, afterSalesPct: 1, ohOverride: 1.0 });
       renderAll(); toast('تمت إضافة مشروع');
     });
     safeOn('btnAddMainGame', 'onclick', () => { state.mainGames.push({ code: '', name: '', hours: 0, category: 'رئيسية' }); renderAll(); });
     safeOn('btnAddSubGame', 'onclick', () => { state.subGames.push({ code: '', name: '', hours: 0, category: 'متاهة' }); renderAll(); });
     safeOn('btnAddMatMove', 'onclick', () => {
-      state.matMoves.push({ date: new Date().toISOString().slice(0,10), docNo: 'S-' + (100 + state.matMoves.length + 1), projectCode: state.projects[0]?.code || '', gameCode: '', itemCode: '', name: '', unit: 'متر', qty: 1, unitPrice: 0 });
+      state.matMoves.push({ date: new Date().toISOString().slice(0,10), docNo: 'S-' + (100 + state.matMoves.length + 1), projectCode: document.getElementById('matFilterProject').value, gameCode: '', itemCode: '', name: '', auto: { unit: 1 }, unit: 'متر', qty: '', unitPrice: 0, standardSize: '', sizeUnit: 'م' });
       renderAll();
     });
     safeOn('btnAddWorker', 'onclick', () => {
@@ -1344,11 +1560,11 @@
       renderAll();
     });
     safeOn('btnAddLaborLog', 'onclick', () => {
-      state.laborLogs.push({ date: new Date().toISOString().slice(0,10), projectCode: state.projects[0]?.code || '', gameCode: '', workerCode: state.workers[0]?.code || '', mfgCode: state.mfgCodes[0]?.code || '', hours: 1 });
+      state.laborLogs.push({ date: new Date().toISOString().slice(0,10), projectCode: '', gameCode: '', workerCode: state.workers[0]?.code || '', mfgCode: state.mfgCodes[0]?.code || '', hours: '' });
       renderAll();
     });
     safeOn('btnAddInstall', 'onclick', () => {
-      state.installations.push({ projectCode: state.projects[0]?.code || '', workerCode: state.workers[0]?.code || '', days: 1, transport: 0, petty: 0 });
+      state.installations.push({ projectCode: '', workerCode: state.workers[0]?.code || '', days: 1, transport: 0, petty: 0 });
       renderAll();
     });
 
@@ -1489,6 +1705,14 @@
       const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null, all = [...recs.values()];
       return { cost: avg(all.map(r => r.cost)), hours: avg(all.map(r => r.hours).filter(h => h > 0)) };
     }
+    const cpNew = {};
+    window.cpSize = (code, v) => { cpNew[code] = v; renderCatPicker(); };
+    window.cpStd = (code, v) => { const g = state.subGames.find(x => x.code === code); if (g) g.stdSize = num(v) || ''; renderAll(); };
+    function cpStdOf(g) {
+      if (num(g.stdSize) > 0) return { v: num(g.stdSize), auto: false };
+      const r = [...state.bom, ...state.matMoves].find(x => String(x.gameCode) === String(g.code) && num(x.standardSize) > 0);
+      return { v: r ? num(r.standardSize) : 0, auto: !!r };
+    }
     function renderCatPicker() {
       const root = document.getElementById('cat-picker'); if (!root) return;
       const main = state.mainGames.find(g => g.code === cpMain), subs = cpSubs(main);
@@ -1499,10 +1723,18 @@
           <div class="flex flex-wrap gap-2"><button onclick="cpAll(true)" class="px-3 py-1.5 rounded-lg text-xs font-bold surface hover:border-brand-500">تحديد الكل</button><button onclick="cpAll(false)" class="px-3 py-1.5 rounded-lg text-xs font-bold surface hover:border-brand-500">إلغاء التحديد</button></div>`
           : `<p class="text-sm">ما فيش ألعاب فرعية تصنيفها «${esc(main.name)}». اكتب «${esc(main.name)}» في خانة التصنيف في جدول الألعاب الفرعية تحت.</p>`;
         if (picked.length) {
-          const hs = picked.map(g => ({ g, ...gameHistory(g.code) }));
+          const base = picked.map(g => { const std = cpStdOf(g), nv = num(cpNew[g.code]); return { g, std, f: std.v > 0 && nv > 0 ? nv / std.v : 1, ...gameHistory(g.code) }; });
+          const hs = base.map(x => ({ ...x, hours: x.hours === null ? null : x.hours * x.f, cost: x.cost === null ? null : x.cost * x.f }));
+          const was = k => base.reduce((a, x) => a + (x[k] || 0), 0);
+          const dur = h => (h < 0 ? '− ' : '+ ') + (Math.round(Math.abs(h) * 60) ? durLabel(Math.abs(h) * 60) : '0');
           const total = k => hs.some(x => x[k] !== null) ? hs.reduce((a, x) => a + (x[k] || 0), 0) : null;
           const hours = total('hours'), cost = total('cost'), missing = hs.filter(x => x.cost === null || x.hours === null).map(x => x.g.name);
-          body += `<div class="cp-result" aria-live="polite"><div><span>إجمالي الساعات التقديرية</span><b id="cpHours">${hours === null ? '—' : durLabel(hours * 60)}</b></div><div><span>إجمالي التكلفة التقديرية</span><b id="cpCost">${cost === null ? '—' : fmt(cost) + ' ج'}</b></div></div>
+          body += `<div class="overflow-x-auto mb-2"><table class="data-table"><thead><tr><th>اللعبة</th><th>المقاس الستاندرد</th><th>المقاس الجديد</th><th>الساعات</th><th>التكلفة</th><th>فرق التكلفة</th></tr></thead><tbody>${hs.map((x, n) => `<tr><td>${esc(x.g.name)}</td>
+            <td><input type="number" step="any" class="input-ui w-20${x.std.auto ? ' af' : ''}" value="${x.std.v || ''}" onchange="cpStd('${esc(x.g.code)}',this.value)"/>${x.std.auto ? '<small class="block text-emerald-600">تلقائي</small>' : ''}</td>
+            <td><input type="number" step="any" class="input-ui w-20" value="${esc(cpNew[x.g.code] || '')}" ${x.std.v ? '' : 'disabled placeholder="سجّل الستاندرد"'} onchange="cpSize('${esc(x.g.code)}',this.value)"/></td>
+            <td class="afc">${x.hours === null ? '—' : durLabel(x.hours * 60)}</td><td class="afc">${x.cost === null ? '—' : fmt(x.cost)}</td><td class="afc">${x.cost === null ? '—' : fmt(x.cost - base[n].cost)}</td></tr>`).join('')}</tbody></table></div>
+            <p class="text-xs mb-2">قبل التعديل: ${durLabel(was('hours') * 60)} / ${fmt(was('cost'))} ج — الفرق: ${dur((hours || 0) - was('hours'))} / ${fmt((cost || 0) - was('cost'))} ج</p>`;
+          body += `<div class="cp-result" aria-live="polite"><div><span>إجمالي الساعات بعد التعديل</span><b id="cpHours">${hours === null ? '—' : durLabel(hours * 60)}</b></div><div><span>إجمالي التكلفة بعد التعديل</span><b id="cpCost">${cost === null ? '—' : fmt(cost) + ' ج'}</b></div></div>
             ${missing.length ? `<p class="text-[11px] text-amber-600 mt-2">⚠️ السجل ناقص لـ: ${missing.map(esc).join('، ')}، فالإجمالي ممكن يكون أقل من الحقيقي.</p>` : ''}`;
         }
       }
@@ -1672,7 +1904,14 @@
         </tbody></table></div><button onclick="addRow('machineLogs')" class="px-3 py-1.5 rounded-lg text-xs font-bold surface hover:border-brand-500">+ تسجيل ساعات ماكينة</button>`);
 
       const openK = new Set([...root.querySelectorAll('details[data-k]')].filter(x => x.open).map(x => x.dataset.k));
-      root.innerHTML = guide + settings + util + est + mult + mach;
+      const checks = [
+        ['سطور ساعات بدون ساعات', state.laborLogs.filter(l => !num(l.hours)).length, 'laborlogs'],
+        ['سندات صرف بدون مشروع', state.matMoves.filter(m => !m.projectCode).length, 'materials'],
+        ['سندات صرف بدون كمية أو سعر', state.matMoves.filter(m => !num(m.qty) || !num(m.unitPrice)).length, 'materials'],
+        ['خامات BOM بدون مقاس ستاندرد', state.bom.filter(b => !num(b.standardSize)).length, 'bom'],
+        ['ألعاب فرعية بدون ساعات', state.subGames.filter(g => !num(g.totalMin)).length, 'catalog']];
+      const health = `<div class="surface rounded-2xl p-4"><h3 class="text-sm font-extrabold text-brand-600 mb-2">فحص البيانات قبل التسعير</h3><div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${checks.map(([t, n, tab]) => `<button onclick="document.querySelector('[data-tab=${tab}]').click()" class="surface rounded-xl px-3 py-2 text-xs flex justify-between gap-2"><span>${t}</span><b style="color:${n ? '#d97706' : '#16a34a'}">${n || '✔'}</b></button>`).join('')}</div></div>`;
+      root.innerHTML = guide + health + settings + util + est + mult + mach;
       root.querySelectorAll('details[data-k]').forEach(x => { if (openK.has(x.dataset.k)) x.open = true; });
     }
 
@@ -1797,15 +2036,15 @@
         return sheet(h, addTotal(h, rows, [11, 12, 13, 14, 15, 16, 17]), [8, 22, 18, 12]);
       }
       function movesSheet() {
-        const h = ['التاريخ', 'رقم السند', 'المشروع', 'اللعبة', 'كود الصنف', 'الصنف', 'الوحدة', 'الكمية', 'سعر الوحدة', 'القيمة'];
-        const rows = state.matMoves.map(m => [m.date, m.docNo, m.projectCode, m.gameCode, m.itemCode, m.name, m.unit, num(m.qty), r2(m.unitPrice), r2(num(m.qty) * num(m.unitPrice))]);
-        return sheet(h, addTotal(h, rows, [9]), [12, 12, 10, 10, 12, 26]);
+        const h = ['التاريخ', 'رقم السند', 'كود المشروع', 'اسم المشروع', 'اللعبة', 'كود الصنف', 'الصنف', 'الوحدة', 'الكمية', 'سعر الوحدة', 'القيمة'];
+        const rows = state.matMoves.map(m => [m.date, m.docNo, m.projectCode, getProjectName(m.projectCode) || m.projectName || '', m.gameCode, m.itemCode, m.name, m.unit, num(m.qty), r2(m.unitPrice), r2(num(m.qty) * num(m.unitPrice))]);
+        return sheet(h, addTotal(h, rows, [10]), [12, 12, 12, 22, 10, 12, 26]);
       }
       function logsSheet() {
-        const h = ['التاريخ', 'المشروع', 'اللعبة', 'كود العامل', 'العامل', 'الورشة', 'كود التصنيع', 'نوع التصنيع', 'الساعات', 'تكلفة الساعة', 'التكلفة'];
+        const h = ['التاريخ', 'كود المشروع', 'اسم المشروع', 'اللعبة', 'كود العامل', 'العامل', 'الورشة', 'كود التصنيع', 'نوع التصنيع', 'الساعات', 'تكلفة الساعة', 'التكلفة'];
         const rows = state.laborLogs.map(l => { const w = getWorker(l.workerCode), m = state.mfgCodes.find(x => String(x.code) === String(l.mfgCode)), rt = mfgRate(l.mfgCode, l.workerCode);
-          return [l.date, l.projectCode, l.gameCode, l.workerCode, w ? w.name : '', w ? w.workshop : '', l.mfgCode, m ? m.spec : '', num(l.hours), r2(rt), r2(num(l.hours) * rt)]; });
-        return sheet(h, addTotal(h, rows, [8, 10]), [12, 10, 10, 10, 20, 10, 12, 18]);
+          return [l.date, l.projectCode, getProjectName(l.projectCode) || l.projectName || '', l.gameCode, l.workerCode, w ? w.name : '', w ? w.workshop : '', l.mfgCode, m ? m.spec : '', num(l.hours), r2(rt), r2(num(l.hours) * rt)]; });
+        return sheet(h, addTotal(h, rows, [9, 11]), [12, 12, 22, 10, 10, 20, 10, 12, 18]);
       }
       function ohSheet() {
         const h = ['الورشة', 'مصاريف ثابتة', 'مصاريف متغيرة', 'إجمالي المصاريف', 'ساعات الأساس', 'المعامل', 'معدل الساعة', 'ملاحظة'];
@@ -1814,10 +2053,10 @@
         return sheet(h, addTotal(h, rows, [1, 2, 3]), [14, 16, 16, 16, 14, 10, 14, 30]);
       }
       function siteSheet() {
-        const h = ['المشروع', 'العامل', 'الأيام', 'أجر العامل', 'النقل', 'نثرية', 'الإجمالي'];
+        const h = ['كود المشروع', 'اسم المشروع', 'العامل', 'الأيام', 'أجر العامل', 'النقل', 'نثرية', 'الإجمالي'];
         const rows = state.installations.map(i => { const w = getWorker(i.workerCode), a = workerDaily(w) * num(i.days);
-          return [i.projectCode, w ? w.name : '', num(i.days), r2(a), r2(i.transport), r2(i.petty), r2(a + num(i.transport) + num(i.petty))]; });
-        return sheet(h, addTotal(h, rows, [3, 4, 5, 6]), [10, 20]);
+          return [i.projectCode, getProjectName(i.projectCode) || i.projectName || '', w ? w.name : '', num(i.days), r2(a), r2(i.transport), r2(i.petty), r2(a + num(i.transport) + num(i.petty))]; });
+        return sheet(h, addTotal(h, rows, [4, 5, 6, 7]), [12, 22, 20]);
       }
       function staffSheet() {
         const h = ['كود العامل', 'الاسم', 'الورشة', 'التخصص', 'الراتب الأسبوعي', 'ساعات الأسبوع', 'تكلفة الساعة (بعد التحميل)'];
@@ -3394,7 +3633,7 @@
 .pj-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.pj-ws{grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}
 .pj-f span,.pj-stat span{display:block;font-size:.72rem;opacity:.75;margin-bottom:3px}.pj-f .input-ui{width:100%}
 .pj-stat{border:1px solid var(--bd);border-radius:12px;padding:8px 10px;min-width:0}.pj-stat b{display:block;font-size:1.05rem;overflow-wrap:anywhere}.pj-stat small{display:block;font-size:.66rem;opacity:.65}
-.pj-final{border:2px solid var(--pr)}.pj-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:12px;border-top:1px dashed var(--bd)}.pj-del{margin-right:auto}
+.pj-final{border:2px solid var(--pr)}.pj-bar{position:sticky;bottom:8px;z-index:20;display:flex;flex-wrap:wrap;gap:8px;background:var(--card);border:2px solid var(--pr)}.pj-empty{text-align:center;border:2px dashed var(--bd);border-radius:12px;padding:20px;font-weight:700}.pj-empty b{display:block;font-size:2rem}.pj-empty small{display:block;font-weight:400;opacity:.7;margin-top:4px}.pj-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:12px;border-top:1px dashed var(--bd)}.pj-del{margin-right:auto}
 .cp-result{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:16px}.cp-result>div{border:2px solid var(--pr);border-radius:16px;padding:16px;text-align:center}.cp-result span{display:block;font-size:.85rem;opacity:.8}.cp-result b{display:block;font-size:1.7rem;font-weight:800;color:var(--pr)}
 
 :root{--bg:#f2f6f5;--card:#ffffff;--tx:#10201b;--mut:#5b6f68;--bd:#d7e5e0;--pr:#059669;--in:#f7faf9;--neon:#00ff87;--em:#10b981;--or:#f97316;--glow:0 0 18px rgba(16,185,129,.28);--shadow:0 8px 24px rgba(6,40,30,.08);--head:#e6f4ef;--row:rgba(16,185,129,.09)}
