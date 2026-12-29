@@ -862,10 +862,51 @@
       const byName = allGames().find(g => gk(g.name) === gk(p.name));
       p.items = [{ productId: codes.length === 1 ? codes[0] : (!codes.length && byName ? byName.code : ''), qty: '' }];
     }
+    // ===== المقاس الستاندرد: قيمة واحدة لكل كود لعبة (settings.stdSizes) =====
+    const pos = v => { const n = num(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+    const stdMap = () => cfg().stdSizes || (cfg().stdSizes = {});
+    const hasStd = k => Object.prototype.hasOwnProperty.call(stdMap(), k);
+    const getStd = code => { const k = gk(code); return k && hasStd(k) ? pos(stdMap()[k]) : 0; };
+    // ترحيل لمرة واحدة لكل لعبة: أول قيمة غير فارغة (الكتالوج ثم BOM ثم المخازن). لا يعدّل أي صف.
+    function syncStd() {
+      const seed = (code, v) => { const k = gk(code); if (k && !hasStd(k) && pos(v)) stdMap()[k] = pos(v); };
+      allGames().forEach(g => seed(g.code, g.stdSize));
+      state.bom.forEach(b => seed(b.gameCode, b.standardSize));
+      state.matMoves.forEach(m => seed(m.gameCode, m.standardSize));
+    }
+    function setStd(code, v) {
+      const k = gk(code); if (!k) return;
+      stdMap()[k] = pos(v) || '';
+      allGames().forEach(g => { if (gk(g.code) === k) g.stdSize = stdMap()[k]; });
+    }
+    window.updStd = (idx, v) => { const b = state.bom[idx]; if (b) setStd(b.gameCode, v); renderAll(); };
+    const stdInput = (b, w) => `<input type="number" step="any" min="0" class="input-ui ${w}" aria-label="مقاس ستاندرد للعبة" value="${getStd(b.gameCode) || ''}" onchange="updStd(${b.idx},this.value)"/>`;
     function stdSize(pCode, it) {
-      const l = state.matMoves.filter(m => gk(m.gameCode) === gk(it.productId) && num(m.standardSize) > 0);
+      const l = state.matMoves.filter(m => gk(m.gameCode) === gk(it.productId) && pos(m.standardSize));
       const m = l.filter(x => samePc(x.projectCode, pCode)).pop() || l.pop();
-      return m ? { v: num(m.standardSize), u: m.sizeUnit || 'م' } : { v: num(it.std), u: it.unit || '' };
+      return { v: getStd(it.productId), u: (m && m.sizeUnit) || it.unit || 'م' };
+    }
+    // التكلفة الستاندرد للقطعة الواحدة: خامات BOM + دقايق ورش الكتالوج × (أجر الساعة ، أوفرهيد الورشة)
+    function stdCost(code) {
+      const k = gk(code), warns = [];
+      const bom = state.bom.filter(b => gk(b.gameCode) === k);
+      let mat = 0, noPrice = 0;
+      bom.forEach(b => { const price = pos((getMatItem(b.matCode) || {}).price); if (!price) noPrice++; mat += num(b.qty) * price; });
+      if (!bom.length) warns.push('لا توجد خامات في BOM');
+      else if (noPrice) warns.push(noPrice + ' خامة بدون سعر في دليل الخامات');
+      const g = state.subGames.find(x => gk(x.code) === k) || state.mainGames.find(x => gk(x.code) === k) || {};
+      const avg = list => list.length ? list.reduce((a, w) => a + workerHourly(w), 0) / list.length : 0;
+      const ws = {}; let lab = 0, oh = 0, hours = 0;
+      WORKSHOPS.forEach(w => {
+        const h = num((g.wsMin || {})[w]) / 60, rate = avg(state.workers.filter(x => x.workshop === w));
+        if (h && !rate) warns.push('لا يوجد أجر لعمال ورشة ' + w);
+        const cost = h * getWorkshopOhInfo(w).rate;
+        ws[w] = { hours: h, cost }; hours += h; lab += h * rate; oh += cost;
+      });
+      const other = g.wsMin ? num(g.otherMin) / 60 : num(g.hours);   // ساعات بدون ورشة: متوسط كل العمال، بدون أوفرهيد
+      hours += other; lab += other * avg(state.workers);
+      if (!hours) warns.push('لا توجد دقايق تصنيع للعبة في الكتالوج');
+      return { mat, lab, oh, ws, hours, warns };
     }
     // البنود = الألعاب الموجودة فعلاً في حركات نفس projectCode فقط. p.items تحفظ فقط الكمية/المقاس المعدّل لكل لعبة.
     const gameKeys = pCode => {
@@ -880,20 +921,34 @@
         const it = (p.items || []).find(x => gk(x.productId) === key) || { productId: code };
         const mult = cfg().qtyMode === 'total' ? 1 : (num(it.qty) || qty);
         const logs = rowsOf(state.laborLogs, pCode, key), ws = {};
-        const mat = rowsOf(state.matMoves, pCode, key).reduce((s, m) => s + num(m.qty) * num(m.unitPrice), 0) * mult;
-        const lab = logs.reduce((s, l) => s + num(l.hours) * mfgRate(l.mfgCode, l.workerCode), 0) * mult;
+        let mat = rowsOf(state.matMoves, pCode, key).reduce((s, m) => s + num(m.qty) * num(m.unitPrice), 0) * mult;
+        let lab = logs.reduce((s, l) => s + num(l.hours) * mfgRate(l.mfgCode, l.workerCode), 0) * mult;
         const mach = rowsOf(state.machineLogs, pCode, key).reduce((s, x) => s + num(x.hours) * machineRate(x.machineCode), 0) * mult;
-        const hours = logs.reduce((s, l) => s + num(l.hours), 0) * mult;
+        let hours = logs.reduce((s, l) => s + num(l.hours), 0) * mult;
         let oh = 0;
         WORKSHOPS.forEach(w => {
           const h = logs.reduce((s, l) => (getWorker(l.workerCode) || {}).workshop === w ? s + num(l.hours) : s, 0) * mult;
           const cost = h * getWorkshopOhInfo(w).rate;
           ws[w] = { hours: h, cost }; oh += cost * ov;
         });
-        const std = key ? stdSize(pCode, it) : { v: 0, u: '' }, act = num(it.actualSize);
-        const factor = num(it.customSizeFactor) > 0 ? num(it.customSizeFactor) : (std.v > 0 && act > 0 ? act / std.v : 1);
+        const std = key ? stdSize(pCode, it) : { v: 0, u: '' }, act = key ? pos(it.actualSize) : 0;
+        const units = pos(it.qty) || qty, sc = key ? stdCost(code) : null;
+        const stdUnit = sc ? sc.mat + sc.lab + sc.oh * ov : 0;
+        const sized = act > 0 && stdUnit > 0;   // مقاس فعلي مُدخل: التكلفة = الستاندرد × معامل المقاس
+        let factor = act > 0 ? 1 : (pos(it.customSizeFactor) || 1), warns = [];
+        if (act > 0) {
+          warns = [...sc.warns];
+          if (!sized) warns.unshift('لا توجد تكلفة ستاندرد للعبة، فالتكلفة محسوبة بالفعلي');
+          if (!std.v) warns.unshift('المقاس الستاندرد غير مسجّل أو غير صالح، فالمعامل = 1');
+          else if (sized) factor = act / std.v;
+        }
+        if (sized) {
+          mat = sc.mat * units; lab = sc.lab * units; oh = sc.oh * ov * units; hours = sc.hours * units;
+          WORKSHOPS.forEach(w => { ws[w] = { hours: sc.ws[w].hours * units, cost: sc.ws[w].cost * units }; });
+        }
         const mfg = mat + lab + oh + mach;
-        return { productId: code, name: key ? (getGameName(code) || code) : 'بنود بدون كود لعبة', qty: num(it.qty) || qty, mult, hours, mat, lab, oh, mach, ws, mfg, std: std.v, unit: std.u, act, factor, diff: mfg * (factor - 1) };
+        const diff = (sized ? mat + lab + oh : mfg) * (factor - 1);
+        return { productId: code, name: key ? (getGameName(code) || code) : 'بنود بدون كود لعبة', qty: num(it.qty) || qty, mult, hours, mat, lab, oh, mach, ws, mfg, std: std.v, unit: std.u, act, factor, diff, sized, stdUnit, units, warns };
       });
     }
 
@@ -952,6 +1007,7 @@
 
     function renderAll() {
       normState(state);
+      syncStd();
       refreshDatalistsAndFilters();
       renderProjects();
       renderCatalog();
@@ -1033,8 +1089,14 @@
       const field = (label, f, type, attrs = '') => `<label class="pj-f"><span>${label}</span><input class="input-ui" ${type === 'n' ? 'type="number"' : ''} ${attrs} value="${esc(p[f])}" onchange="upd('projects',${i},'${f}',this.value)"/></label>`;
       const lock = p.closed ? 'disabled' : '';
       const sizeInp = (k, f, v) => `<input type="number" step="any" min="0" class="input-ui w-24" ${lock} value="${esc(v || '')}" onchange="pjItem(${i},${k},'${f}',this.value)"/>`;
-      const sizes = (c.rows || []).length ? `<p class="text-xs font-bold mt-3 mb-1">الكمية والمقاس المعدّل لكل لعبة مرتبطة</p>` + mini(['اللعبة', 'الكمية', 'المقاس الستاندرد', 'المقاس المعدّل'],
-        c.rows.map((r, k) => [`<b>${esc(r.name)}</b>`, sizeInp(k, 'qty', r.qty), r.std ? esc(r.std + ' ' + r.unit) : '—', r.productId ? sizeInp(k, 'actualSize', r.act) : '—'])) : '';
+      const cell = (r, v) => r.sized ? v : '—';
+      const signed = (v, t) => (v > 0 ? '+' : '') + t;
+      const sizes = (c.rows || []).length ? `<p class="text-xs font-bold mt-3 mb-1">الكمية والمقاس الفعلي لكل لعبة مرتبطة</p>` + mini(['اللعبة', 'الكمية', 'المقاس الستاندرد', 'تكلفة القطعة الستاندرد', 'المقاس الفعلي للمشروع', 'فرق المقاس', 'فرق التكلفة', 'التكلفة النهائية للعبة'],
+        c.rows.map((r, k) => {
+          const d = r.act && r.std ? +(r.act - r.std).toFixed(4) : null;
+          return [`<b>${esc(r.name)}</b>` + (r.warns || []).map(w => `<small class="block text-amber-600">⚠️ ${esc(w)}</small>`).join(''), sizeInp(k, 'qty', r.qty), r.std ? esc(r.std + ' ' + r.unit) : '—', r.stdUnit ? fmt(r.stdUnit) : '—', r.productId ? sizeInp(k, 'actualSize', r.act) : '—',
+            d === null ? '—' : esc(signed(d, d) + ' ' + r.unit), cell(r, signed(r.diff, fmt(r.diff))), r.sized ? `<b>${fmt(r.mat + r.lab + r.oh + r.diff)}</b>` : fmt(r.mfg + (r.diff || 0)) + '<small class="block opacity-60">بالفعلي</small>'];
+        })) : '';
       const dup = pcOf(p.code) && state.projects.filter(x => samePc(x.code, p.code)).length > 1;
       return pjCard(1, 'بيانات المشروع', `<div class="pj-grid">${field('كود المشروع', 'code', '', lock)}${field('اسم المشروع', 'name')}${field('العميل', 'client')}${pjBox('الحالة', p.closed ? '🔒 مقفل' : 'مفتوح', p.closed ? 'text-amber-600' : 'text-emerald-600', p.closed ? 'بتاريخ ' + esc(p.closedAt || '') : '')}${field('الكمية', 'qty', 'n', 'min="1" ' + lock)}${field('اسم السيلز', 'sales')}${field('سعر البيع للوحدة', 'salePrice', 'n')}${field('عمولة السيلز', 'commission', 'n')}${field('خدمة ما بعد البيع %', 'afterSalesPct', 'n', 'step="0.1" ' + lock)}${field('معامل أوفرهيد يدوي', 'ohOverride', 'n', 'step="0.05" ' + lock)}</div>
         ${dup ? '<p class="text-xs text-red-600 font-bold mt-2">⚠️ هذا الكود مستخدم في أكثر من مشروع، غيّر كود أحدهما حتى لا تتداخل البنود.</p>' : ''}${sizes}`, '', 'data-edit' + (pjRo() ? ' inert' : ''));
@@ -1048,9 +1110,9 @@
       if (!c.rows.length) return pjCard(2, 'البنود المرتبطة بالمشروع', head + `<div class="pj-empty"><b>0</b>بنود مرتبطة بالكود «${esc(code || '—')}»<small>سجّل خامات أو ساعات بهذا الكود لتظهر هنا.</small></div>` + siteHtml);
       const body = c.rows.map((r, k) => {
         const hours = r.hours ?? WORKSHOPS.reduce((s, w) => s + ((r.ws[w] || {}).hours || 0), 0);
-        return `<tr><td><input type="checkbox" aria-label="تحديد" ${pjSel.has(rowId(p, r)) ? 'checked' : ''} onchange="pjCheck(${pjIdx},${k})"/></td><td class="font-bold">${esc(r.productId || '—')}</td><td class="font-bold text-brand-600">${esc(r.name)}</td><td>${fmt(r.mat)}</td><td>${fmt(hours)}</td><td>${fmt(r.lab)}</td><td>${fmt(r.oh)}</td><td class="font-bold">${fmt(r.mfg)}</td></tr>`;
+        return `<tr><td><input type="checkbox" aria-label="تحديد" ${pjSel.has(rowId(p, r)) ? 'checked' : ''} onchange="pjCheck(${pjIdx},${k})"/></td><td class="font-bold">${esc(r.productId || '—')}</td><td class="font-bold text-brand-600">${esc(r.name)}${r.sized ? '<small class="block opacity-60">ستاندرد (قبل المعامل)</small>' : ''}</td><td>${fmt(r.mat)}</td><td>${fmt(hours)}</td><td>${fmt(r.lab)}</td><td>${fmt(r.oh)}</td><td class="font-bold">${fmt(r.mfg)}</td></tr>`;
       }).join('');
-      const details = p.closed ? '' : c.rows.map(r => `<details class="mt-2"><summary class="cursor-pointer text-xs font-bold text-brand-600">تفاصيل خامات وساعات: ${esc(r.name)}</summary>${lineDetail(p, r)}</details>`).join('');
+      const details = p.closed ? '' : c.rows.map(r => `<details class="mt-2"><summary class="cursor-pointer text-xs font-bold text-brand-600">تفاصيل خامات وساعات: ${esc(r.name)}</summary>${r.sized ? '<p class="text-[11px] opacity-70">الحركات الفعلية للمقارنة فقط؛ تكلفة اللعبة محسوبة من الستاندرد × معامل المقاس.</p>' : ''}${lineDetail(p, r)}</details>`).join('');
       return pjCard(2, 'البنود المرتبطة بالمشروع', head + `<div class="overflow-x-auto"><table class="data-table min-w-[700px]"><thead><tr><th>تحديد</th><th>كود اللعبة</th><th>اسم اللعبة</th><th>الخامات</th><th>الساعات</th><th>الأجور</th><th>الأوفرهيد</th><th>تكلفة التصنيع</th></tr></thead><tbody>${body}</tbody></table></div>${details}${siteHtml}`);
     }
     function pjTotals(p, c) {
@@ -1084,7 +1146,7 @@
       let it = p.items.find(x => gk(x.productId) === gk(r.productId));
       if (!it) p.items.push(it = { productId: r.productId, qty: '' });
       it[f] = num(v) > 0 ? num(v) : '';
-      if (f === 'actualSize') { const s = stdSize(pcOf(p.code), it); it.std = s.v; it.unit = s.u; if (!s.v && it[f]) toast('سجّل المقاس الستاندرد لهذه اللعبة في حركة المخازن أولاً'); }
+      if (f === 'actualSize') { const s = stdSize(pcOf(p.code), it); it.std = s.v; it.unit = s.u; if (!s.v && it[f]) toast('سجّل المقاس الستاندرد لهذه اللعبة في سجل الخامات أولاً'); }
       renderAll();
     };
     window.pjCheck = (i, k) => {
@@ -1199,6 +1261,7 @@
                 <h3 class="text-base font-extrabold">${esc(getGameName(gCode) || 'لعبة بدون اسم')}</h3>
                 <span class="text-xs opacity-60">(${rows.length} خامة مرجعية)</span>
               </div>
+              ${rows[0].gameCode ? `<label class="text-xs font-bold">مقاس ستاندرد ${stdInput(rows[0], 'w-20')}</label>` : ''}
               <button onclick="addBomForGame('${esc(gCode)}')" class="px-3 py-1 rounded-lg surface text-xs font-bold hover:border-brand-500">+ إضافة خامة لهذه اللعبة</button>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -1215,7 +1278,6 @@
                           <div class="font-bold truncate">${esc(r.matName || r.matCode || '—')}</div>
                           <div class="text-[10px] opacity-70">${esc(r.matCode ? '['+r.matCode+'] ' : '')}${esc(r.qty)} ${esc(r.unit)}${r.notes ? ' • ' + esc(r.notes) : ''}</div>
                         </div>
-                        <label class="text-[10px] shrink-0">مقاس ستاندرد <input type="number" step="any" min="0" class="input-ui w-16" value="${esc(r.standardSize ?? '')}" onchange="upd('bom',${r.idx},'standardSize',this.value)"/></label>
                         <button onclick="del('bom',${r.idx})" class="text-red-500 font-bold shrink-0">✕</button>
                       </div>`).join('')}
                   </div>
@@ -1226,6 +1288,8 @@
       }
 
       // العرض الجدولي السريع
+      const firstOf = new Set();
+      filtered.forEach(b => { const k = gk(b.gameCode); if (k && !firstOf.has(k)) { firstOf.add(k); b.first = true; } });
       document.getElementById('bom-tbody').innerHTML = filtered.map(b => `<tr>
         <td><input list="dl-games" class="input-ui w-24" value="${esc(b.gameCode)}" onchange="upd('bom',${b.idx},'gameCode',this.value)"/></td>
         <td class="afc font-bold text-brand-600">${esc(getGameName(b.gameCode) || '—')}</td>
@@ -1234,7 +1298,7 @@
         <td><input class="input-ui min-w-[130px]" value="${esc(b.matName)}" onchange="upd('bom',${b.idx},'matName',this.value)"/></td>
         <td><select class="input-ui w-24" onchange="upd('bom',${b.idx},'unit',this.value)">${UNITS.map(u => `<option ${u===b.unit?'selected':''}>${u}</option>`).join('')}</select></td>
         <td><input type="number" step="any" class="input-ui w-20" value="${b.qty}" onchange="upd('bom',${b.idx},'qty',this.value)"/></td>
-        <td><input type="number" step="any" min="0" class="input-ui w-20" value="${esc(b.standardSize ?? '')}" onchange="upd('bom',${b.idx},'standardSize',this.value)"/></td>
+        <td>${b.first ? stdInput(b, 'w-20') : `<span class="opacity-60" title="موروث من اللعبة">${getStd(b.gameCode) || '—'}</span>`}</td>
         <td><input class="input-ui" value="${esc(b.notes)}" onchange="upd('bom',${b.idx},'notes',this.value)"/></td>
         <td><button onclick="del('bom',${b.idx})" class="text-red-500 font-bold">✕</button></td>
       </tr>`).join('');
@@ -1318,7 +1382,7 @@
       let hit = code ? ofGame.filter(x => norm(x.matCode) === code) : [];
       if (!hit.length) { const n = norm(it?.name) || nm; hit = n ? ofGame.filter(x => norm(x.matName) === n && (!code || !norm(x.matCode))) : []; }
       const qty = +hit.reduce((t, x) => t + num(x.qty), 0).toFixed(4);   // نفس الخامة في أكثر من ورشة تُجمع
-      const std = (hit.find(x => num(x.standardSize) > 0) || ofGame.find(x => num(x.standardSize) > 0))?.standardSize;
+      const std = getStd(r.gameCode);
       return { standardSize: std || '', qty: qty || '', unit: hit[0]?.unit || it?.unit || '', unitPrice: it?.price || '', name: it?.name || hit[0]?.matName || '' };
     }
     function autoFill(k, r) {
@@ -1432,6 +1496,7 @@
       const r = state[k][i];
       if (k === 'projects' && r.closed && ['qty', 'afterSalesPct', 'ohOverride'].includes(f)) return renderAll();
       if (f === 'projectCode' && LINKED.includes(k)) return setRowProject(k, i, v);
+      if (k === 'bom' && f === 'gameCode' && gk(r.gameCode) !== gk(v)) delete r.standardSize;   // لا ينتقل مقاس اللعبة القديمة
       r[f] = v;
       if (AF[k]) { if (AF[k].includes(f)) markManual(r, f, v); if (['gameCode', 'workerCode', 'name'].includes(f)) autoFill(k, r); }
       renderAll();
@@ -1707,11 +1772,9 @@
     }
     const cpNew = {};
     window.cpSize = (code, v) => { cpNew[code] = v; renderCatPicker(); };
-    window.cpStd = (code, v) => { const g = state.subGames.find(x => x.code === code); if (g) g.stdSize = num(v) || ''; renderAll(); };
+    window.cpStd = (code, v) => { setStd(code, v); renderAll(); };
     function cpStdOf(g) {
-      if (num(g.stdSize) > 0) return { v: num(g.stdSize), auto: false };
-      const r = [...state.bom, ...state.matMoves].find(x => String(x.gameCode) === String(g.code) && num(x.standardSize) > 0);
-      return { v: r ? num(r.standardSize) : 0, auto: !!r };
+      return { v: getStd(g.code), auto: false };
     }
     function renderCatPicker() {
       const root = document.getElementById('cat-picker'); if (!root) return;
@@ -1908,7 +1971,7 @@
         ['سطور ساعات بدون ساعات', state.laborLogs.filter(l => !num(l.hours)).length, 'laborlogs'],
         ['سندات صرف بدون مشروع', state.matMoves.filter(m => !m.projectCode).length, 'materials'],
         ['سندات صرف بدون كمية أو سعر', state.matMoves.filter(m => !num(m.qty) || !num(m.unitPrice)).length, 'materials'],
-        ['خامات BOM بدون مقاس ستاندرد', state.bom.filter(b => !num(b.standardSize)).length, 'bom'],
+        ['خامات BOM بدون مقاس ستاندرد', state.bom.filter(b => !getStd(b.gameCode)).length, 'bom'],
         ['ألعاب فرعية بدون ساعات', state.subGames.filter(g => !num(g.totalMin)).length, 'catalog']];
       const health = `<div class="surface rounded-2xl p-4"><h3 class="text-sm font-extrabold text-brand-600 mb-2">فحص البيانات قبل التسعير</h3><div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${checks.map(([t, n, tab]) => `<button onclick="document.querySelector('[data-tab=${tab}]').click()" class="surface rounded-xl px-3 py-2 text-xs flex justify-between gap-2"><span>${t}</span><b style="color:${n ? '#d97706' : '#16a34a'}">${n || '✔'}</b></button>`).join('')}</div></div>`;
       root.innerHTML = guide + health + settings + util + est + mult + mach;
