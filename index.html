@@ -886,28 +886,6 @@
       const m = l.filter(x => samePc(x.projectCode, pCode)).pop() || l.pop();
       return { v: getStd(it.productId), u: (m && m.sizeUnit) || it.unit || 'م' };
     }
-    // التكلفة الستاندرد للقطعة الواحدة: خامات BOM + دقايق ورش الكتالوج × (أجر الساعة ، أوفرهيد الورشة)
-    function stdCost(code) {
-      const k = gk(code), warns = [];
-      const bom = state.bom.filter(b => gk(b.gameCode) === k);
-      let mat = 0, noPrice = 0;
-      bom.forEach(b => { const price = pos((getMatItem(b.matCode) || {}).price); if (!price) noPrice++; mat += num(b.qty) * price; });
-      if (!bom.length) warns.push('لا توجد خامات في BOM');
-      else if (noPrice) warns.push(noPrice + ' خامة بدون سعر في دليل الخامات');
-      const g = state.subGames.find(x => gk(x.code) === k) || state.mainGames.find(x => gk(x.code) === k) || {};
-      const avg = list => list.length ? list.reduce((a, w) => a + workerHourly(w), 0) / list.length : 0;
-      const ws = {}; let lab = 0, oh = 0, hours = 0;
-      WORKSHOPS.forEach(w => {
-        const h = num((g.wsMin || {})[w]) / 60, rate = avg(state.workers.filter(x => x.workshop === w));
-        if (h && !rate) warns.push('لا يوجد أجر لعمال ورشة ' + w);
-        const cost = h * getWorkshopOhInfo(w).rate;
-        ws[w] = { hours: h, cost }; hours += h; lab += h * rate; oh += cost;
-      });
-      const other = g.wsMin ? num(g.otherMin) / 60 : num(g.hours);   // ساعات بدون ورشة: متوسط كل العمال، بدون أوفرهيد
-      hours += other; lab += other * avg(state.workers);
-      if (!hours) warns.push('لا توجد دقايق تصنيع للعبة في الكتالوج');
-      return { mat, lab, oh, ws, hours, warns };
-    }
     // البنود = الألعاب الموجودة فعلاً في حركات نفس projectCode فقط. p.items تحفظ فقط الكمية/المقاس المعدّل لكل لعبة.
     const gameKeys = pCode => {
       const m = new Map();
@@ -932,22 +910,16 @@
           ws[w] = { hours: h, cost }; oh += cost * ov;
         });
         const std = key ? stdSize(pCode, it) : { v: 0, u: '' }, act = key ? pos(it.actualSize) : 0;
-        const units = pos(it.qty) || qty, sc = key ? stdCost(code) : null;
-        const stdUnit = sc ? sc.mat + sc.lab + sc.oh * ov : 0;
-        const sized = act > 0 && stdUnit > 0;   // مقاس فعلي مُدخل: التكلفة = الستاندرد × معامل المقاس
-        let factor = act > 0 ? 1 : (pos(it.customSizeFactor) || 1), warns = [];
-        if (act > 0) {
-          warns = [...sc.warns];
-          if (!sized) warns.unshift('لا توجد تكلفة ستاندرد للعبة، فالتكلفة محسوبة بالفعلي');
-          if (!std.v) warns.unshift('المقاس الستاندرد غير مسجّل أو غير صالح، فالمعامل = 1');
-          else if (sized) factor = act / std.v;
-        }
+        // المسجّل في المشروع (خامات + كل ساعات العمال + الأوفرهيد) = تكلفة المقاس الستاندرد
+        const units = pos(it.qty) || qty, base = mat + lab + oh, stdUnit = base / units, sized = act > 0;
+        let factor = sized ? 1 : (pos(it.customSizeFactor) || 1); const warns = [];
         if (sized) {
-          mat = sc.mat * units; lab = sc.lab * units; oh = sc.oh * ov * units; hours = sc.hours * units;
-          WORKSHOPS.forEach(w => { ws[w] = { hours: sc.ws[w].hours * units, cost: sc.ws[w].cost * units }; });
+          if (!std.v) warns.push('المقاس الستاندرد غير مسجّل أو غير صالح، فالمعامل = 1');
+          else factor = act / std.v;
+          if (!base) warns.push('لا توجد خامات أو ساعات مسجّلة لهذه اللعبة');
         }
-        const mfg = mat + lab + oh + mach;
-        const diff = (sized ? mat + lab + oh : mfg) * (factor - 1);
+        const mfg = base + mach;
+        const diff = (sized ? base : mfg) * (factor - 1);
         return { productId: code, name: key ? (getGameName(code) || code) : 'بنود بدون كود لعبة', qty: num(it.qty) || qty, mult, hours, mat, lab, oh, mach, ws, mfg, std: std.v, unit: std.u, act, factor, diff, sized, stdUnit, units, warns };
       });
     }
@@ -1095,7 +1067,7 @@
         c.rows.map((r, k) => {
           const d = r.act && r.std ? +(r.act - r.std).toFixed(4) : null;
           return [`<b>${esc(r.name)}</b>` + (r.warns || []).map(w => `<small class="block text-amber-600">⚠️ ${esc(w)}</small>`).join(''), sizeInp(k, 'qty', r.qty), r.std ? esc(r.std + ' ' + r.unit) : '—', r.stdUnit ? fmt(r.stdUnit) : '—', r.productId ? sizeInp(k, 'actualSize', r.act) : '—',
-            d === null ? '—' : esc(signed(d, d) + ' ' + r.unit), cell(r, signed(r.diff, fmt(r.diff))), r.sized ? `<b>${fmt(r.mat + r.lab + r.oh + r.diff)}</b>` : fmt(r.mfg + (r.diff || 0)) + '<small class="block opacity-60">بالفعلي</small>'];
+            d === null ? '—' : esc(signed(d, d) + ' ' + r.unit), cell(r, signed(r.diff, fmt(r.diff))), r.sized ? `<b>${fmt(r.mat + r.lab + r.oh + r.diff)}</b>` : fmt(r.mfg + (r.diff || 0))];
         })) : '';
       const dup = pcOf(p.code) && state.projects.filter(x => samePc(x.code, p.code)).length > 1;
       return pjCard(1, 'بيانات المشروع', `<div class="pj-grid">${field('كود المشروع', 'code', '', lock)}${field('اسم المشروع', 'name')}${field('العميل', 'client')}${pjBox('الحالة', p.closed ? '🔒 مقفل' : 'مفتوح', p.closed ? 'text-amber-600' : 'text-emerald-600', p.closed ? 'بتاريخ ' + esc(p.closedAt || '') : '')}${field('الكمية', 'qty', 'n', 'min="1" ' + lock)}${field('اسم السيلز', 'sales')}${field('سعر البيع للوحدة', 'salePrice', 'n')}${field('عمولة السيلز', 'commission', 'n')}${field('خدمة ما بعد البيع %', 'afterSalesPct', 'n', 'step="0.1" ' + lock)}${field('معامل أوفرهيد يدوي', 'ohOverride', 'n', 'step="0.05" ' + lock)}</div>
@@ -1110,9 +1082,9 @@
       if (!c.rows.length) return pjCard(2, 'البنود المرتبطة بالمشروع', head + `<div class="pj-empty"><b>0</b>بنود مرتبطة بالكود «${esc(code || '—')}»<small>سجّل خامات أو ساعات بهذا الكود لتظهر هنا.</small></div>` + siteHtml);
       const body = c.rows.map((r, k) => {
         const hours = r.hours ?? WORKSHOPS.reduce((s, w) => s + ((r.ws[w] || {}).hours || 0), 0);
-        return `<tr><td><input type="checkbox" aria-label="تحديد" ${pjSel.has(rowId(p, r)) ? 'checked' : ''} onchange="pjCheck(${pjIdx},${k})"/></td><td class="font-bold">${esc(r.productId || '—')}</td><td class="font-bold text-brand-600">${esc(r.name)}${r.sized ? '<small class="block opacity-60">ستاندرد (قبل المعامل)</small>' : ''}</td><td>${fmt(r.mat)}</td><td>${fmt(hours)}</td><td>${fmt(r.lab)}</td><td>${fmt(r.oh)}</td><td class="font-bold">${fmt(r.mfg)}</td></tr>`;
+        return `<tr><td><input type="checkbox" aria-label="تحديد" ${pjSel.has(rowId(p, r)) ? 'checked' : ''} onchange="pjCheck(${pjIdx},${k})"/></td><td class="font-bold">${esc(r.productId || '—')}</td><td class="font-bold text-brand-600">${esc(r.name)}${r.sized ? '<small class="block opacity-60">قبل معامل المقاس</small>' : ''}</td><td>${fmt(r.mat)}</td><td>${fmt(hours)}</td><td>${fmt(r.lab)}</td><td>${fmt(r.oh)}</td><td class="font-bold">${fmt(r.mfg)}</td></tr>`;
       }).join('');
-      const details = p.closed ? '' : c.rows.map(r => `<details class="mt-2"><summary class="cursor-pointer text-xs font-bold text-brand-600">تفاصيل خامات وساعات: ${esc(r.name)}</summary>${r.sized ? '<p class="text-[11px] opacity-70">الحركات الفعلية للمقارنة فقط؛ تكلفة اللعبة محسوبة من الستاندرد × معامل المقاس.</p>' : ''}${lineDetail(p, r)}</details>`).join('');
+      const details = p.closed ? '' : c.rows.map(r => `<details class="mt-2"><summary class="cursor-pointer text-xs font-bold text-brand-600">تفاصيل خامات وساعات: ${esc(r.name)}</summary>${r.sized ? `<p class="text-[11px] opacity-70">المسجّل أدناه للمقاس الستاندرد؛ تكلفة اللعبة = المسجّل × ${+r.factor.toFixed(4)}.</p>` : ''}${lineDetail(p, r)}</details>`).join('');
       return pjCard(2, 'البنود المرتبطة بالمشروع', head + `<div class="overflow-x-auto"><table class="data-table min-w-[700px]"><thead><tr><th>تحديد</th><th>كود اللعبة</th><th>اسم اللعبة</th><th>الخامات</th><th>الساعات</th><th>الأجور</th><th>الأوفرهيد</th><th>تكلفة التصنيع</th></tr></thead><tbody>${body}</tbody></table></div>${details}${siteHtml}`);
     }
     function pjTotals(p, c) {
