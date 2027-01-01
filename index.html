@@ -2063,6 +2063,7 @@ td.querySelectorAll('input,select').forEach(el => { el.disabled = true; el.style
     });
     safeOn('btnImport', 'onclick', () => document.getElementById('fileImport')?.click());
     safeOn('fileImport', 'onchange', e => {
+      if (!document.body.classList.contains('is-admin')) return;
       const f = e.target.files[0]; if (!f) return;
       const r = new FileReader();
       r.onload = () => {
@@ -2080,6 +2081,7 @@ td.querySelectorAll('input,select').forEach(el => { el.disabled = true; el.style
     safeOn('btnReset', 'onclick', () => { if (modal) { modal.classList.remove('hidden'); modal.classList.add('flex'); } });
     safeOn('cancelReset', 'onclick', () => { if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); } });
     safeOn('confirmReset', 'onclick', () => {
+      if (!document.body.classList.contains('is-admin')) return;
       state = defaultData(); renderAll();
       if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); }
       toast('تمت استعادة البيانات الافتراضية');
@@ -2110,21 +2112,22 @@ td.querySelectorAll('input,select').forEach(el => { el.disabled = true; el.style
 
     // طباعة تقرير التكلفة الداخلي
     safeOn('btnPrintSummary', 'onclick', () => {
+      const adm = document.body.classList.contains('is-admin');
       const rows = state.projects.map(p => {
         const c = calcProject(p);
         return `<tr>
           <td>${esc(p.code)}</td><td>${esc(p.name)}</td><td>${esc(p.client)}</td><td>${p.qty}</td>
           <td>${fmt(c.matUnit)}</td><td>${fmt(c.laborUnit)}</td><td>${fmt(c.ohUnit)}</td>
-          <td>${fmt(c.siteTotal)}</td><td>${fmt(c.finalCost)}</td><td>${fmt(c.totalSales)}</td><td>${fmt(c.netProfit)}</td>
+          <td>${fmt(c.siteTotal)}</td><td>${fmt(c.finalCost)}</td>${adm ? `<td>${fmt(c.totalSales)}</td><td>${fmt(c.netProfit)}</td>` : ''}
         </tr>`;
       }).join('');
       const printArea = document.getElementById('print-area');
       if (printArea) {
         printArea.innerHTML = prLogo() + `
-          <h2 style="font-size:20px;font-weight:bold;margin-bottom:6px;">تقرير تكاليف وأرباح المشاريع — نسخة الورش المتخصصة</h2>
+          <h2 style="font-size:20px;font-weight:bold;margin-bottom:6px;">تقرير تكاليف ${adm ? 'وأرباح ' : ''}المشاريع — نسخة الورش المتخصصة</h2>
           <p style="font-size:12px;margin-bottom:14px;">التاريخ: ${new Date().toLocaleDateString('ar-EG')}</p>
           <table class="data-table">
-            <thead><tr><th>الكود</th><th>المشروع</th><th>العميل</th><th>الكمية</th><th>خامات/قطعة</th><th>أجور/قطعة</th><th>أوفرهيد الورش/قطعة</th><th>تركيب+نقل+نثرية</th><th>التكلفة النهائية</th><th>إجمالي المبيعات</th><th>صافي الربح</th></tr></thead>
+            <thead><tr><th>الكود</th><th>المشروع</th><th>العميل</th><th>الكمية</th><th>خامات/قطعة</th><th>أجور/قطعة</th><th>أوفرهيد الورش/قطعة</th><th>تركيب+نقل+نثرية</th><th>التكلفة النهائية</th>${adm ? '<th>إجمالي المبيعات</th><th>صافي الربح</th>' : ''}</tr></thead>
             <tbody>${rows}</tbody>
           </table>` + PR_THANKS;
       }
@@ -2538,11 +2541,18 @@ td.querySelectorAll('input,select').forEach(el => { el.disabled = true; el.style
         }
         XLSX.writeFile(wb, name); toast('تم تصدير ملف Excel ✔');
       }
+      // غير الأدمن: حذف أعمدة البيع والربح من ملفات Excel
+      function noSales(h, rows) {
+        if (document.body.classList.contains('is-admin')) return [h, rows];
+        const hide = ['سعر البيع للوحدة', 'إجمالي المبيعات', 'صافي الربح', 'هامش الربح %', 'سعر مقترح/وحدة', 'المبيعات', 'الربح', 'الهامش %'];
+        const keep = r => r.filter((_, i) => !hide.includes(h[i]));
+        return [keep(h), rows.map(keep)];
+      }
       function projectsSheet() {
         const h = ['كود', 'المشروع', 'العميل', 'السيلز', 'الكمية', 'سعر البيع للوحدة', 'خامات/قطعة', 'أجور/قطعة', 'أوفرهيد/قطعة', 'ماكينات/قطعة', 'تصنيع/قطعة', 'تصنيع للكمية', 'تركيب+نقل+نثرية', 'خدمة بعد البيع', 'التكلفة النهائية', 'عمولة السيلز', 'إجمالي المبيعات', 'صافي الربح', 'هامش الربح %', 'سعر مقترح/وحدة', 'الحالة'];
         const rows = state.projects.map(p => { const c = calcProject(p);
           return [p.code, p.name, p.client, p.sales, num(p.qty), r2(p.salePrice), r2(c.matUnit), r2(c.laborUnit), r2(c.ohUnit), r2(c.machUnit), r2(c.mfgUnitCost), r2(c.mfgOrderCost), r2(c.siteTotal), r2(c.afterSales), r2(c.finalCost), r2(p.commission), r2(c.totalSales), r2(c.netProfit), c.totalSales ? r2(c.netProfit / c.totalSales * 100) : 0, r2(c.suggested), p.closed ? 'مقفول' : 'مفتوح']; });
-        return sheet(h, addTotal(h, rows, [11, 12, 13, 14, 15, 16, 17]), [8, 22, 18, 12]);
+        return sheet(...noSales(h, addTotal(h, rows, [11, 12, 13, 14, 15, 16, 17])), [8, 22, 18, 12]);
       }
       function movesSheet() {
         const h = ['التاريخ', 'رقم السند', 'كود المشروع', 'اسم المشروع', 'اللعبة', 'كود الصنف', 'الصنف', 'الوحدة', 'الكمية', 'سعر الوحدة', 'القيمة'];
@@ -2611,7 +2621,7 @@ td.querySelectorAll('input,select').forEach(el => { el.disabled = true; el.style
         const h = ['كود', 'اسم المنتج', 'العميل', 'السيلز', 'الكمية', 'خامات', 'أجور', 'أوفرهيد', 'تركيب ونقل', 'خدمة بعد البيع', 'التكلفة', 'المبيعات', 'الربح', 'الهامش %', 'ساعات'];
         const rows = d.rows.map(r => [r.code, r.name, r.client, r.sales, r.qty, r2(r.mat), r2(r.lab), r2(r.oh), r2(r.site), r2(r.as), r2(r.cost), d.wsActive ? '' : r2(r.sale), r.profit === null ? '' : r2(r.profit), r.profit === null || !r.sale ? '' : r2(r.profit / r.sale * 100), r2(r.hrs)]);
         XLSX.utils.book_append_sheet(wb, sheet(['الفلتر', 'القيمة'], f, [18, 40]), 'الفلاتر');
-        XLSX.utils.book_append_sheet(wb, sheet(h, addTotal(h, rows, [4, 5, 6, 7, 8, 9, 10, 11, 12, 14]), [8, 22, 18, 12]), 'المشاريع');
+        XLSX.utils.book_append_sheet(wb, sheet(...noSales(h, addTotal(h, rows, [4, 5, 6, 7, 8, 9, 10, 11, 12, 14])), [8, 22, 18, 12]), 'المشاريع');
         const ws = Object.keys(d.byWs);
         XLSX.utils.book_append_sheet(wb, sheet(['الورشة', 'خامات', 'أجور', 'أوفرهيد'], ws.map(w => [w, r2(d.byWs[w].mat), r2(d.byWs[w].lab), r2(d.byWs[w].oh)])), 'حسب الورشة');
         XLSX.utils.book_append_sheet(wb, sheet(['الشهر', 'خامات', 'أجور'], Object.keys(d.month).sort().map(k => [k, r2(d.month[k].mat), r2(d.month[k].lab)])), 'شهرياً');
@@ -3308,6 +3318,7 @@ td.querySelectorAll('input,select').forEach(el => { el.disabled = true; el.style
   }
   window.__whApply = a => {
     build(); ACC.pages = a.pages || ACC.pages || {};
+    document.body.classList.toggle('is-admin', !!ACC.admin);
     COST_PAGES.forEach(([k]) => {
       const b = document.querySelector('.tab-btn[data-tab="' + k + '"]'), pane = $('tab-' + k);
       const lv = ACC.admin ? 'edit' : (ACC.pages[k] || 'none');
@@ -4132,6 +4143,7 @@ td.querySelectorAll('input,select').forEach(el => { el.disabled = true; el.style
 
 </script>
 <style id="arc-v9-bold">
+body:not(.is-admin) #hdr-menu>button:not(#btnLogout,#btnNotes,#btnXlsx,#btnPrintSummary,#btnInstall),body:not(.is-admin) #roleBadge{display:none!important}
 html{font-size:17.5px}
 [class~="text-[11px]"],[class~="text-[10px]"]{font-size:13px!important}
 body,.input-ui,button,select,input,textarea,table.data-table td,summary,small,#print-area{font-weight:600}
