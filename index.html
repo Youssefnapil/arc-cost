@@ -951,14 +951,21 @@
     const rowsOf = (list, pCode, key) => (list || []).filter(r => samePc(r.projectCode, pCode) && gk(r.gameCode) === key);
     // تحميل المشتريات الجاهزة: مناولة (مرة واحدة) + تخزين حسب مدة البقاء
     const isBuy = m => (getMatItem(m.itemCode) || {}).kind === 'buy';
-    const stkMonthPct = () => num(cfg().stkValue) > 0 ? num(cfg().stkMonthly) / num(cfg().stkValue) * 100 : 0;
-    const stkDays = m => m.inDate && m.date ? Math.max(0, (new Date(m.date) - new Date(m.inDate)) / 864e5) : num(cfg().stkDays);
-    const stkLoad = m => isBuy(m) ? num(m.qty) * num(m.unitPrice) * (num(cfg().stkHandle) + stkMonthPct() * stkDays(m) / 30) / 100 : 0;
+    const stkList = k => cfg()[k] || [];
+    const stkTotal = () => stkList('stkItems').length ? stkList('stkItems').reduce((s, x) => s + num(x.amount), 0) : num(cfg().stkMonthly);
+    const stkMonthPct = () => num(cfg().stkValue) > 0 ? stkTotal() / num(cfg().stkValue) * 100 : 0;
+    // تاريخ الدخول: المكتوب يدوياً، وإلا آخر استلام لنفس الصنف قبل الصرف، وإلا المدة الافتراضية
+    const stkInDate = m => m.inDate || stkList('stkIn').filter(x => String(x.code) === String(m.itemCode) && x.date && (!m.date || x.date <= m.date)).map(x => x.date).sort().pop() || '';
+    const stkDays = m => stkInDate(m) && m.date ? Math.max(0, (new Date(m.date) - new Date(stkInDate(m))) / 864e5) : num(cfg().stkDays);
+    const stkLoad = m => isBuy(m) ? num(m.qty) * num(m.unitPrice) * stkMonthPct() * stkDays(m) / 30 / 100 : 0;
     // اللعبة الرئيسية اللي تتبعها اللعبة داخل المشروع
     const mainCands = code => { const own = state.mainGames.find(m => gk(m.code) === gk(code)); if (own) return [own]; const g = state.subGames.find(x => gk(x.code) === gk(code)); const c = g ? mainsOf(g).map(String) : []; return state.mainGames.filter(m => c.includes(String(m.code))); };
     const mainOf = (p, code) => { const c = mainCands(code), it = (p.items || []).find(x => gk(x.productId) === gk(code)); return c.find(m => it && String(m.code) === it.mainCode) || c[0] || null; };
     window.pjMain = (i, code, v) => { const p = state.projects[i]; p.items = p.items || []; let it = p.items.find(x => gk(x.productId) === gk(code)); if (!it) p.items.push(it = { productId: code, qty: '' }); it.mainCode = v; renderAll(); };
     window.updStk = (f, v) => { cfg()[f] = num(v); renderAll(); };
+    window.addStk = k => { const c = cfg(); if (!c[k]) c[k] = k === 'stkItems' && num(c.stkMonthly) ? [{ name: 'مصاريف المخزن', amount: num(c.stkMonthly) }] : []; c[k].push(k === 'stkItems' ? { name: '', amount: 0 } : { code: '', date: new Date().toISOString().slice(0, 10), qty: 0 }); renderAll(); };
+    window.updStkRow = (k, i, f, v) => { const c = cfg(); if (!c[k]) c[k] = [{ name: 'مصاريف المخزن', amount: num(c.stkMonthly) }]; c[k][i][f] = f === 'amount' || f === 'qty' ? num(v) : v; renderAll(); };
+    window.delStk = (k, i) => { const c = cfg(); if (c[k]) c[k].splice(i, 1); else c.stkMonthly = 0; if (k === 'stkItems' && !(c[k] || []).length) c.stkMonthly = 0; renderAll(); };
     function projectRows(p, pCode, qty) {
       const ov = num(p.ohOverride) > 0 ? num(p.ohOverride) : 1;
       return [...gameKeys(pCode)].map(([key, code]) => {
@@ -1429,7 +1436,20 @@
 
     function renderMatCatalog() {
       const f = (k, l) => `<label class="pj-f"><span>${l}</span><input type="number" min="0" step="any" class="input-ui" value="${cfg()[k] || ''}" onchange="updStk('${k}',this.value)"/></label>`;
-      document.getElementById('stk-box').innerHTML = `<h2 class="text-sm font-extrabold text-brand-600">مخزن المشتريات الجاهزة (تحميل التخزين والمناولة)</h2><div class="grid grid-cols-2 lg:grid-cols-4 gap-2 my-2">${f('stkMonthly', 'مصاريف المخزن الشهرية (ج)')}${f('stkValue', 'متوسط قيمة البضاعة بالمخزن (ج)')}${f('stkHandle', 'تكلفة الشيل % من قيمة الشراء')}${f('stkDays', 'مدة التخزين الافتراضية (يوم)')}</div><p class="text-xs opacity-70">نسبة التخزين: <b>${fmt(stkMonthPct())}%</b> شهرياً (${(stkMonthPct() / 720).toFixed(4)}% للساعة). التحميل = قيمة المنصرف × (الشيل + نسبة التخزين × المدة). لا تكرر مصاريف هذا المخزن في أوفرهيد الورش.</p>`;
+      const items = stkList('stkItems').length ? stkList('stkItems') : num(cfg().stkMonthly) ? [{ name: 'مصاريف المخزن', amount: num(cfg().stkMonthly) }] : [];
+      const cell = (k, i, field, v, type, label) => `<td><input type="${type}" class="input-ui" aria-label="${label}" value="${esc(v ?? '')}" onchange="updStkRow('${k}',${i},'${field}',this.value)"/></td>`;
+      const del = (k, i) => `<td><button type="button" class="text-red-500 font-bold" onclick="delStk('${k}',${i})">✕</button></td>`;
+      const tbl = (heads, rows) => `<div class="overflow-x-auto"><table class="data-table w-full"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}<th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      document.getElementById('stk-box').innerHTML = `<h2 class="text-sm font-extrabold text-brand-600">مخزن المشتريات الجاهزة (تحميل التخزين)</h2>
+      <h3 class="font-bold text-xs mt-3">1) مصاريف التخزين الشهرية</h3>
+      ${tbl(['البند', 'المبلغ شهرياً (ج)'], items.map((x, i) => `<tr>${cell('stkItems', i, 'name', x.name, 'text', 'البند')}${cell('stkItems', i, 'amount', x.amount, 'number', 'المبلغ شهرياً (ج)')}${del('stkItems', i)}</tr>`).join(''))}
+      <button type="button" class="text-brand-600 font-bold text-xs" onclick="addStk('stkItems')">+ بند مصروف تخزين (إيجار، كهرباء، مشال...)</button>
+      <p class="text-xs font-bold mt-1">إجمالي الشهر: ${fmt(stkTotal())} ج</p>
+      <div class="grid grid-cols-2 gap-2 my-2">${f('stkValue', 'متوسط قيمة البضاعة بالمخزن (ج)')}${f('stkDays', 'مدة التخزين الافتراضية (يوم)')}</div>
+      <h3 class="font-bold text-xs mt-3">2) استلام المشتريات (اختياري)</h3>
+      ${tbl(['كود الصنف', 'تاريخ دخول المخزن', 'الكمية'], stkList('stkIn').map((x, i) => `<tr>${cell('stkIn', i, 'code', x.code, 'text', 'كود الصنف')}${cell('stkIn', i, 'date', x.date, 'date', 'تاريخ دخول المخزن')}${cell('stkIn', i, 'qty', x.qty, 'number', 'الكمية')}${del('stkIn', i)}</tr>`).join(''))}
+      <button type="button" class="text-brand-600 font-bold text-xs" onclick="addStk('stkIn')">+ تسجيل استلام</button>
+      <p class="text-xs opacity-70 mt-2">نسبة التخزين: <b>${fmt(stkMonthPct())}%</b> شهرياً. التحميل = قيمة المنصرف × النسبة × (أيام التخزين ÷ 30).${num(cfg().stkValue) > 0 ? '' : ' <b class="text-red-500">اكتب متوسط قيمة البضاعة، وإلا التحميل = صفر.</b>'} لا تكرر مصاريف هذا المخزن في أوفرهيد الورش.</p>`;
       const q = (document.getElementById('matCatSearch').value || '').trim().toLowerCase();
       const cw = document.getElementById('matCatWs'), cwv = cw.value, ck = document.getElementById('matCatKind').value;
       cw.innerHTML = '<option value="">كل الورش</option>' + ALL_WS.map(w => `<option ${w === cwv ? 'selected' : ''}>${esc(w)}</option>`).join('');
@@ -1532,7 +1552,7 @@
           <td><input type="number" step="any" class="input-ui w-16${mk(m,'qty')}" value="${m.qty}" onchange="upd('matMoves',${m.i},'qty',this.value)"/>${srcTag(m,'qty')}${m.gameCode && (m.itemCode || m.name) && !srcVals('matMoves', m).qty ? '<small class="block text-amber-600">غير مسجلة في سجل الخامات</small>' : ''}</td>
           <td><input type="number" step="any" class="input-ui w-20${mk(m,'unitPrice')}" value="${m.unitPrice}" onchange="upd('matMoves',${m.i},'unitPrice',this.value)"/>${srcTag(m,'unitPrice')}</td>
           <td class="font-bold">${fmt(num(m.qty) * num(m.unitPrice))}</td>
-          <td>${isBuy(m) ? `<input type="date" class="input-ui w-32" aria-label="تاريخ دخول المخزن" value="${esc(m.inDate || '')}" onchange="upd('matMoves',${m.i},'inDate',this.value)"/><small class="block">تحميل ${fmt(stkLoad(m))} ج</small>` : '—'}</td>
+          <td>${isBuy(m) ? `<input type="date" class="input-ui w-32" aria-label="تاريخ دخول المخزن" value="${esc(m.inDate || '')}" onchange="upd('matMoves',${m.i},'inDate',this.value)"/><small class="block">تحميل ${fmt(stkLoad(m))} ج${m.inDate ? '' : stkInDate(m) ? ' (من الاستلام)' : ' (تقديري)'}</small>` : '—'}</td>
           <td><input type="number" step="any" min="0" class="input-ui w-20${mk(m,'standardSize')}" value="${esc(m.standardSize ?? '')}" onchange="upd('matMoves',${m.i},'standardSize',this.value)"/>${srcTag(m,'standardSize')}</td>
           <td><select class="input-ui w-20" onchange="upd('matMoves',${m.i},'sizeUnit',this.value)">${['م', 'سم', 'قطعة'].map(u => `<option ${u===m.sizeUnit?'selected':''}>${u}</option>`).join('')}</select></td>
           <td class="whitespace-nowrap">${undoBtn('matMoves', m.i)}<button onclick="del('matMoves',${m.i})" class="text-red-500 font-bold">✕</button></td>
@@ -2857,7 +2877,7 @@ td.querySelectorAll('input,select').forEach(el => { el.disabled = true; el.style
       $('cAll').onclick = logoutAll;
 
       // ---------- المزامنة ----------
-      const isEditing = () => /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+      const isEditing = () => !!window.__popupOpen || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
       function commit(next) { state = next; store(STORAGE_KEY, JSON.stringify(state)); renderAll(); }
       // تطبيق بيانات وصلت من السحابة (القسم الذي له تعديل محلي لم يُرفع يُترك للدمج عند الرفع)
       function commitStash() {
@@ -3554,7 +3574,7 @@ td.querySelectorAll('input,select').forEach(el => { el.disabled = true; el.style
     const on = (k, lv) => lv === 'v' ? (pg[k] === 'view' || pg[k] === 'edit' || pg[k] === true) : (pg[k] === 'edit' || pg[k] === true);
     return `<div class="surface rounded-2xl p-4" data-uid="${esc(u.id)}"><div class="flex flex-wrap items-center gap-2 mb-2"><b class="text-sm">${u.name ? esc(u.name) + ' — ' : ''}${esc(u.email || u.username || u.id)}</b><span class="text-[11px] opacity-60 break-all">UID: ${esc(u.id)}${legacy ? ' (ملف قديم بالإيميل)' : ''}</span><span class="mr-auto" style="color:${u.active ? '#16a34a' : '#dc2626'};font-weight:700">${u.active ? 'مفعّل' : 'معطّل'}</span></div>
       <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-4">${ALL_PAGE_KEYS.map(([k, l]) => `<div class="flex items-center justify-between gap-2 text-xs py-0.5 border-b border-dashed" style="border-color:var(--bd)"><span>${esc(l.replace(/^\d+\.\s*/, ''))}</span><span class="whitespace-nowrap"><label title="رؤية">👁 <input type="checkbox" data-uv="${k}" ${on(k, 'v') ? 'checked' : ''}/></label> <label title="كتابة">✏️ <input type="checkbox" data-ue="${k}" ${on(k, 'e') ? 'checked' : ''}/></label></span></div>`).join('')}</div>
-      <div class="flex flex-wrap gap-2 mt-3"><button class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white" onclick="WHX.savePages('${esc(u.id)}')">💾 حفظ</button><button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="WHX.edit('${esc(u.id)}')">تفاصيل الأعمدة</button><button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="WHX.preview('${esc(u.id)}')">👁️ معاينة</button><button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="WHX.toggle('${esc(u.id)}')">${u.active ? 'تعطيل' : 'تفعيل'}</button><button class="px-3 py-1.5 rounded-lg text-xs text-red-500 surface" onclick="WHX.rmUser('${esc(u.id)}')">حذف الملف</button></div></div>`;
+      <div class="flex flex-wrap gap-2 mt-3"><button class="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white" onclick="WHX.savePages('${esc(u.id)}')">💾 حفظ</button><button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="WHX.edit('${esc(u.id)}')">تفاصيل الأعمدة</button><button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="WHX.preview('${esc(u.id)}')">👁️ معاينة</button><button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="EDL.setPass('${esc(u.id)}','${esc(u.email || u.id)}')">🔑 باسورد التعديل${u.editPass ? ' ✔' : ''}</button><button class="px-3 py-1.5 rounded-lg text-xs surface" onclick="WHX.toggle('${esc(u.id)}')">${u.active ? 'تعطيل' : 'تفعيل'}</button><button class="px-3 py-1.5 rounded-lg text-xs text-red-500 surface" onclick="WHX.rmUser('${esc(u.id)}')">حذف الملف</button></div></div>`;
   }
   document.addEventListener('change', e => { const t = e.target, d = t.dataset || {}, card = t.closest && t.closest('[data-uid]'); if (!card) return; card.dataset.dirty = '1'; if (d.ue && t.checked) card.querySelector('[data-uv="' + d.ue + '"]').checked = true; if (d.uv && !t.checked) card.querySelector('[data-ue="' + d.uv + '"]').checked = false; });
   function rUsers(el) {
@@ -3663,7 +3683,7 @@ td.querySelectorAll('input,select').forEach(el => { el.disabled = true; el.style
       try { await fb.fs.collection(FIXED[p].coll).add({ ...base, ...(p === 'whWh' ? {} : { extra: {} }), createdAt: Date.now() }); } catch (e) { toast('ليس لديك صلاحية الإضافة'); }
     },
     async del(p, id) {
-      if (!(await uiConfirm('حذف هذا السطر نهائياً؟'))) return;
+      if (!window.__noConfirm && !(await uiConfirm('حذف هذا السطر نهائياً؟'))) return;
       try { await fb.fs.doc(FIXED[p].coll + '/' + id).delete(); if (p === 'whPurch') { try { await fb.fs.doc('wh_prices/' + id).delete(); } catch (e) {} } } catch (e) { toast('تعذر الحذف (صلاحيات)'); }
     },
     async colsMgr(p) {
@@ -4419,6 +4439,251 @@ td .ic{margin:0}
       beat(true);
     }, 500);
   });
+})();
+</script>
+<style id="arc-lock-css">
+[data-lk]{pointer-events:none;border-style:dashed!important;caret-color:transparent}
+.ed-btn{display:inline-flex;align-items:center;gap:4px;margin:2px 4px;padding:3px 10px;border-radius:8px;border:1px solid var(--pr);color:var(--pr);font-size:12px;font-weight:800;white-space:nowrap;cursor:pointer;background:transparent}
+#edPop{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:8px}
+#edPop .ed-box{width:min(1700px,98vw);max-height:92vh;display:flex;flex-direction:column;background:var(--bg);border:2px solid var(--pr);border-radius:16px;padding:14px}
+#edPop .ed-scroll{overflow:auto;flex:1}
+#edPop table{width:100%;border-collapse:collapse}
+#edPop th,#edPop td{border:1px solid var(--bd);padding:6px;text-align:right;vertical-align:top;min-width:110px}
+#edPop th{position:sticky;top:0;background:var(--card);color:var(--pr)}
+#edPop input:not([type=checkbox]),#edPop select,#edPop textarea{width:100%;min-width:100px}
+.ed-act{padding:8px 18px;border-radius:10px;font-weight:800;border:1px solid var(--pr);cursor:pointer}
+</style>
+<script>
+/* ===== التسجيل والتعديل بنوافذ منبثقة + قفل التعديل =====
+   قفل واجهة ضد الغلط، وليس حماية على مستوى قاعدة البيانات */
+(function () {
+  const WRITE = /^(window\.)?(upd|updWs|updWsExp|updMfg|updBomMatCode|updMoveItemCode|updStk|updStkRow|updStd|updNote|updSet|updMainMin|updSubMin|toggleMain|toggleOp|toolUpd|setList|setNp|setGrowMat|setGrowUnit|cpStd|setLabPct|setShow|setRowProject|pjItem|pjMain|WHX\.save)\(/;
+  const ADD = '#btnAddProject,#btnAddMainGame,#btnAddSubGame,#btnAddBomRow,#btnAddMatCat,#btnAddMatMove,#btnAddWorker,#btnAddLaborLog,#btnAddInstall,[onclick^="addMfg("],[onclick^="addWsExp("],[onclick^="addTool("],[onclick^="addStk("],[onclick^="addRow("],[onclick^="addBomForGame"],[onclick^="WHX.add("]';
+  const DEL = /^(window\.)?(del|delWsExp|delMfg|delStk|delTool|pjDelete|restoreAuto|WHX\.del|WHX\.estDel)\(/;
+  const SKIP = /^tab-(fin|whUsers|dashboard)/, LIMIT = 15 * 60000;
+  const isAdmin = () => document.body.classList.contains('is-admin');
+  const me = () => { try { return firebase.auth().currentUser; } catch (e) { return null; } };
+  const handler = el => el.getAttribute('onchange') || el.getAttribute('oninput') || '';
+  const paneOf = el => el.closest('.tab-pane');
+  const usable = p => p && !SKIP.test(p.id);
+  const readOnly = el => !!el.closest('[inert]') || !!(window.__ro && window.__ro[(paneOf(el) || {}).id?.slice(4)] && el.closest('[data-edit]'));
+  const fieldsIn = root => [...root.querySelectorAll('input,select,textarea')].filter(el => el.type !== 'file' && WRITE.test(handler(el)) && usable(paneOf(el)));
+  const sig = el => [handler(el), el.dataset.p || '', el.dataset.id || '', el.dataset.k || ''].join('|');
+  const groupOfEl = el => el.closest('tr') || el.closest('.grid, .pj-grid, .pj-cells') || el.closest('div.flex') || el.parentElement;
+  const groups = root => [...new Set(fieldsIn(root).map(groupOfEl))];
+  const keyOf = g => sig(fieldsIn(g)[0]);
+  const findGroup = key => { const el = fieldsIn(document).find(x => sig(x) === key); return el ? groupOfEl(el) : null; };
+  const findField = s => fieldsIn(document).find(x => sig(x) === s);
+  const valOf = el => el.type === 'checkbox' ? el.checked : el.value;
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+
+  // ---------- ملكية آخر 15 دقيقة ----------
+  const ownStore = () => 'arc_own_' + ((me() || {}).uid || 'local');
+  const owns = () => { try { const o = JSON.parse(localStorage.getItem(ownStore())) || {}; Object.keys(o).forEach(k => { if (Date.now() - o[k] > LIMIT) delete o[k]; }); return o; } catch (e) { return {}; } };
+  const ownKey = g => paneOf(g).id + '|' + JSON.stringify(fieldsIn(g).map(valOf));
+  const markOwn = (g, since) => { const o = owns(); o[ownKey(g)] = since || Date.now(); try { localStorage.setItem(ownStore(), JSON.stringify(o)); } catch (e) {} };
+
+  // ---------- كلمة مرور التعديل ----------
+  async function hash(email, pass) {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(email).toLowerCase() + '\n' + pass));
+    return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  }
+  async function myHash() {
+    const u = me(); if (!u) return null;
+    for (const id of [u.uid, String(u.email).toLowerCase()]) {
+      try { const s = await firebase.firestore().doc('users/' + id).get(); if (s.exists) return s.data().editPass || null; } catch (e) {}
+    }
+    return null;
+  }
+  function ask(title) {
+    return new Promise(res => {
+      const o = document.createElement('div'); o.className = 'aov'; o.style.cssText = 'background:rgba(0,0,0,.55);z-index:10020';
+      o.innerHTML = '<form class="acard"><p style="font-weight:800;margin:0 0 10px">' + esc(title) + '</p><input class="ax" type="password" autocomplete="off" aria-label="كلمة مرور التعديل"><button class="ab">تأكيد</button><button type="button" class="ab g">إلغاء</button></form>';
+      document.body.appendChild(o); const i = o.querySelector('input'); i.focus();
+      const done = v => { o.remove(); res(v); };
+      o.querySelector('form').onsubmit = e => { e.preventDefault(); done(i.value); };
+      o.querySelector('.g').onclick = () => done(null);
+    });
+  }
+  async function allowed(g) {
+    if (isAdmin() || (g && fieldsIn(g).length && owns()[ownKey(g)])) return true;
+    const h = await myHash();
+    if (!h) { toast('التعديل مقفول. اطلب من المدير يحدد لك كلمة مرور التعديل'); return false; }
+    const p = await ask('اكتب كلمة مرور التعديل'); if (p === null) return false;
+    if (await hash(me().email, p) !== h) { toast('كلمة المرور غير صحيحة'); return false; }
+    return true;
+  }
+  window.EDL = {
+    async setPass(id, email) {
+      const p = await ask('كلمة مرور التعديل الجديدة للمستخدم (4 أحرف على الأقل)'); if (p === null) return;
+      if (p.length < 4) return toast('4 أحرف على الأقل');
+      try { await firebase.firestore().doc('users/' + id).set({ editPass: await hash(email || id, p) }, { merge: true }); toast('تم حفظ كلمة مرور التعديل ✔'); }
+      catch (e) { toast('تعذر الحفظ'); }
+    }
+  };
+
+  // ---------- قفل الخانات وإضافة زر التعديل ----------
+  let queued = false;
+  function decorate() {
+    queued = false;
+    fieldsIn(document).forEach(el => {
+      if (!el.hasAttribute('data-lk')) { el.setAttribute('data-lk', ''); el.tabIndex = -1; }
+      if (readOnly(el)) return;
+      const g = groupOfEl(el), key = keyOf(g);
+      const has = g.tagName === 'TR' ? g.querySelector('.ed-btn') : (g.nextElementSibling && g.nextElementSibling.classList.contains('ed-btn') && g.nextElementSibling);
+      if (has) { if (has.dataset.ed !== key) has.dataset.ed = key; return; }
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'ed-btn'; b.dataset.ed = key; b.textContent = '✏️ تعديل';
+      if (g.tagName === 'TR') g.cells[g.cells.length - 1].appendChild(b); else g.after(b);
+    });
+  }
+  new MutationObserver(() => { if (!queued) { queued = true; setTimeout(decorate, 30); } }).observe(document.body, { childList: true, subtree: true });
+  const locked = e => { const t = e.target; if (!t.closest) return null; const l = t.closest('label'); return t.closest('[data-lk]') || (l && l.querySelector('[data-lk]')); };
+  document.addEventListener('click', e => { if (locked(e) && e.isTrusted) e.preventDefault(); }, true);
+  document.addEventListener('keydown', e => { if (e.target.hasAttribute && e.target.hasAttribute('data-lk') && e.key !== 'Tab') e.preventDefault(); }, true);
+  document.addEventListener('change', e => { if (e.isTrusted && e.target.hasAttribute('data-lk')) { e.stopImmediatePropagation(); renderAll(); } }, true);
+
+  // ---------- النافذة ----------
+  let S = null, timer = 0;
+  const labelOf = el => {
+    const td = el.closest('td'), tb = el.closest('table');
+    const th = td && tb && tb.querySelectorAll('thead tr:last-child th')[td.cellIndex];
+    const own = el.closest('label');
+    return el.getAttribute('aria-label') || (own && own.textContent.trim().slice(0, 40)) || (th && th.textContent.trim()) ||
+      (el.previousElementSibling && el.previousElementSibling.tagName === 'LABEL' && el.previousElementSibling.textContent.trim()) || el.placeholder || 'القيمة';
+  };
+  function clone(el) {
+    const c = el.cloneNode(true);
+    ['onchange', 'oninput', 'id', 'data-lk', 'tabindex', 'data-p', 'data-id', 'data-k'].forEach(a => c.removeAttribute(a));
+    c.dataset.sig = sig(el); c.className = el.type === 'checkbox' ? '' : 'input-ui';
+    if (el.type === 'checkbox') c.checked = el.checked; else c.value = el.value;
+    return c;
+  }
+  // أعمدة كل سطر: نفس أعمدة الجدول في الصفحة
+  function cellsOf(g) {
+    if (g.tagName === 'TR') {
+      const ths = g.closest('table').querySelectorAll('thead tr:last-child th'), out = [];
+      [...g.cells].forEach((td, i) => {
+        const f = fieldsIn(td), head = (ths[i] && ths[i].textContent.trim()) || '';
+        if (f.length) out.push({ head: head || labelOf(f[0]), fields: f });
+        else { const c = td.cloneNode(true); c.querySelectorAll('button,input,select,textarea').forEach(x => x.remove()); const t = c.textContent.trim(); if (t && head) out.push({ head, text: t }); }
+      });
+      return out;
+    }
+    return fieldsIn(g).map(f => ({ head: labelOf(f), fields: [f] }));
+  }
+  function draw() {
+    if (!S) return;
+    const rows = S.keys.map(findGroup); if (rows.some(g => !g)) return;   // السطر اختفى بسبب فلتر: نترك النافذة كما هي
+    const data = rows.map(cellsOf), heads = [...new Set(data.flatMap(r => r.map(c => c.head)))];
+    const t = document.createElement('table');
+    t.innerHTML = '<thead><tr>' + heads.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead>';
+    const tb = t.createTBody();
+    data.forEach(r => {
+      const tr = tb.insertRow();
+      heads.forEach(h => {
+        const td = tr.insertCell();
+        r.filter(c => c.head === h).forEach(c => {
+          if (c.text !== undefined) return td.append(c.text);
+          c.fields.forEach(f => {
+            if (f.type === 'checkbox') { const l = document.createElement('label'); l.style.cssText = 'display:inline-flex;gap:4px;margin:2px 6px'; l.append(clone(f), c.fields.length > 1 ? labelOf(f) : ''); td.append(l); }
+            else td.append(clone(f));
+          });
+        });
+      });
+    });
+    const box = document.querySelector('#edPop .ed-scroll'), at = document.activeElement && document.activeElement.dataset.sig, x = box.scrollLeft, y = box.scrollTop;
+    box.replaceChildren(t); box.scrollLeft = x; box.scrollTop = y;
+    if (at) { const n = [...box.querySelectorAll('[data-sig]')].find(e => e.dataset.sig === at); if (n) n.focus(); }
+  }
+  function apply(s, v) {
+    const live = findField(s); if (!live) return toast('السطر مش ظاهر، امسح الفلاتر وحاول تاني');
+    if (!S.orig.has(s)) S.orig.set(s, { v: valOf(live), label: labelOf(live) });
+    if (live.type === 'checkbox') live.checked = v; else live.value = v;
+    live.dispatchEvent(new Event(live.hasAttribute('onchange') ? 'change' : 'input', { bubbles: true }));
+    clearTimeout(timer); timer = setTimeout(draw, 200);
+  }
+  function open(mode, keys, ctx) {
+    S = Object.assign({ mode, keys, orig: new Map() }, ctx); window.__popupOpen = true;
+    const o = document.createElement('div'); o.id = 'edPop';
+    o.innerHTML = '<div class="ed-box" role="dialog" aria-modal="true"><h3 style="font-weight:800;color:var(--pr);margin-bottom:8px">' + (mode === 'add' ? '📝 تسجيل جديد' : '✏️ تعديل') + '</h3><div class="ed-scroll"></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' +
+      '<button type="button" class="ed-act" data-a="save" style="background:var(--pr);color:#fff">💾 حفظ</button>' + (mode === 'add' ? '<button type="button" class="ed-act" data-a="more">+ سطر</button>' : '') + '<button type="button" class="ed-act" data-a="cancel">إلغاء</button></div></div>';
+    document.body.appendChild(o);
+    o.addEventListener('change', e => { const s = e.target.dataset.sig; if (s) apply(s, valOf(e.target)); });
+    o.addEventListener('click', e => {
+      const a = e.target.dataset.a; if (!a) return;
+      if (a === 'save') save(); else if (a === 'cancel') cancel();
+      else if (a === 'more') { const b = document.querySelector(S.addSel); if (b) b.click(); }
+    });
+    draw();
+  }
+  function close() { const o = document.getElementById('edPop'); if (o) o.remove(); S = null; window.__popupOpen = false; }
+  async function save() {
+    await wait(150);
+    if (S.mode === 'edit') {
+      const diff = [...S.orig].map(([s, o]) => { const f = findField(s); return f && valOf(f) !== o.v ? o.label + ': ' + (o.v === '' ? '—' : o.v) + ' ← ' + valOf(f) : null; }).filter(Boolean);
+      if (diff.length && !(await uiConfirm('تأكيد التعديل:\n' + diff.join('\n')))) return;
+    }
+    S.keys.map(findGroup).filter(Boolean).forEach(g => markOwn(g, S.since));
+    close(); renderAll(); toast('تم الحفظ ✔');
+  }
+  async function cancel() {
+    const s = S;
+    if (s.keys.some(k => k.split('|')[2])) {          // صفحات المخازن: الكتابة مباشرة في قاعدة البيانات
+      if (s.mode === 'add') {
+        window.__noConfirm = true;
+        for (const k of s.keys) { const p = k.split('|'); await window.WHX.del(p[1], p[2]); }
+        window.__noConfirm = false;
+      } else for (const [f, o] of s.orig) { const live = findField(f); if (live && valOf(live) !== o.v) { apply(f, o.v); await wait(150); } }
+    } else if (s.snap && (s.mode === 'add' || s.orig.size)) { state = JSON.parse(s.snap); renderAll(); }
+    close();
+  }
+
+  // ---------- أزرار التعديل والإضافة والحذف ----------
+  let lastDel = null;
+  document.addEventListener('click', async e => {
+    const btn = e.target.closest && e.target.closest('button,input[type=file]'); if (!btn) return;
+    if (btn.classList.contains('ed-btn')) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const g = findGroup(btn.dataset.ed); if (!g) return;
+      const since = owns()[ownKey(g)];
+      if (await allowed(g)) open('edit', [btn.dataset.ed], { snap: JSON.stringify(state), since });
+      return;
+    }
+    const code = btn.getAttribute('onclick') || (btn.type === 'file' ? btn.getAttribute('onchange') : '') || '';
+    const danger = DEL.test(code) || btn.id === 'btnSyncMatPrices' || /^catImg\(/.test(code);
+    if (danger && (usable(paneOf(btn)) || btn.closest('#pjModal'))) {
+      if (lastDel === btn) { lastDel = null; return; }
+      if (isAdmin() && (btn.type === 'file' || !/^(window\.)?(del|delWsExp|delMfg|delStk)\(/.test(code))) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      const g = btn.closest('tr') || btn.closest('.grid, .pj-grid');
+      if (!(await allowed(g))) return;
+      if (/^(window\.)?(del|delWsExp|delMfg|delStk)\(/.test(code) && !(await uiConfirm('حذف هذا السطر؟'))) return;
+      lastDel = btn; btn.click(); return;
+    }
+    if (btn.matches(ADD) && usable(paneOf(btn))) {
+      const pane = paneOf(btn), before = new Set(groups(pane).map(keyOf));
+      const snap = JSON.stringify(state), addSel = btn.id ? '#' + btn.id : '[onclick="' + CSS.escape(btn.getAttribute('onclick')) + '"]';
+      for (let i = 0; i < 20; i++) {
+        await wait(i ? 150 : 60); decorate();
+        const fresh = groups(pane).map(keyOf).filter(k => !before.has(k) && !(S && S.keys.includes(k)));
+        if (!fresh.length) continue;
+        if (S && S.mode === 'add') { S.keys.push(...fresh); draw(); } else if (!S) open('add', fresh, { snap, addSel });
+        return;
+      }
+    }
+  }, true);
+
+  // السندات المسجلة من نوافذ التسجيل المجمع تُحسب لصاحبها
+  ['bulkAdd', 'lbSave'].forEach(n => {
+    const f = window[n]; if (!f) return;
+    window[n] = function (...a) {
+      const before = new Set(groups(document).map(ownKey));
+      const r = f.apply(this, a);
+      setTimeout(() => groups(document).forEach(g => { if (!before.has(ownKey(g))) markOwn(g); }), 300);
+      return r;
+    };
+  });
+  decorate();
 })();
 </script>
 </body>
